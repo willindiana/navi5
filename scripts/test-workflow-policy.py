@@ -46,6 +46,8 @@ for host in HOSTS:
 for name in PR_CHECKS:
     path = ROOT / HOSTS[0] / name
     require(path.is_file() and re.search(r"^  pull_request:", path.read_text(), re.M), f"{HOSTS[0]}/{name}: must check pull requests")
+    # master takes only up-to-date PRs: the merge is the tree the PR already checked.
+    require(path.is_file() and not re.search(r"^  push:", path.read_text(), re.M), f"{HOSTS[0]}/{name}: must not repeat the PR's checks on push")
 for path in sorted((ROOT / HOSTS[1]).glob("*.yml")):
     require(not re.search(r"\bpull_request\b", path.read_text()), f"{HOSTS[1]}/{path.name}: PRs are checked on Forgejo, not GitHub")
 release = (ROOT / HOSTS[1] / "release.yml").read_text()

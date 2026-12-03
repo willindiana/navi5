@@ -10,7 +10,7 @@ branches open PRs there; its runner never executes code from outside contributor
 
 - `host-tests.yml`: the offline suites (`scripts/ci-host-tests.sh`).
 - `release-build.yml`: the full `scripts/ci-release.sh` RELEASE build with the
-  source delivery gate, on every PR and every push to `master`.
+  source delivery gate.
 - `pr-checks.yml`, skipped while the title starts with `WIP:`:
   - **PS5 test note**: app-behavior changes need a console test with
     `Result: pass` (see [AGENTS.md](../AGENTS.md)).
@@ -19,6 +19,10 @@ branches open PRs there; its runner never executes code from outside contributor
     PR's `## Release notes` section must hold viewer-facing notes (at most 200
     words, no lines starting with `#`, links relative to the repository root);
     `release:skip` may write `N/A`. No version bump or notes file is needed.
+
+`host-tests.yml` and `release-build.yml` do not run again on the merge: `master`
+takes only PRs that are up to date with it, so the merge commit is the tree its PR
+already checked. Both can still be run by hand on `master` (workflow dispatch).
 
 ## Versions
 
@@ -37,7 +41,9 @@ runner's default job image plus the build and test packages). Its tag is a hash
 of `ci/` plus the toolchain inputs named in `ci/toolchain-inputs`
 (`scripts/ci-inputs.sh`). A short `image` job (`scripts/ci-image.sh`) reuses the
 published tag from the Forgejo container registry, or builds and pushes it when an
-input changed, from a staging context holding only those files. It logs in with
+input changed, from a staging context holding only those files. The PR that changes
+an input pushes the new tag; the merge has the same inputs, so nothing on `master`
+needs to build it. It logs in with
 `PACKAGES_TOKEN`, the owner's shared package read/write secret and the only stored
 secret any workflow uses; the heavy jobs pull the image with the same token. Add a
 dependency in `ci/Dockerfile`, never as an install step in a workflow.
