@@ -23,6 +23,7 @@ const std::unordered_map<std::string, const char *> &turkish_table()
         {"Slipp", "Bırak"},
         {"Flytt", "Taşı"},
         {"Fjern", "Kaldır"},
+        {"Laget med \u2665 av Will", "Will tarafından \u2665 ile yapıldı"},
         {"Om Navi5", "Navi5 hakkında"},
         {"Logge ut?", "Çıkış yapılsın mı?"},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen. API-nøkkelen er fortsatt gyldig på serveren til du sletter spilleren «Navi5 (PS5)» i Navidrome. Navi5 har ikke lenger passordet og kan ikke tilbakekalle den.", "Çalma durur ve kayıtlı oturum konsoldan silinir. API anahtarı, Navidrome'da “Navi5 (PS5)” oynatıcısını silene kadar sunucuda geçerli kalır. Navi5 artık parolaya sahip değildir ve anahtarı iptal edemez."},

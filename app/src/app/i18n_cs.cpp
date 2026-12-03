@@ -23,6 +23,7 @@ const std::unordered_map<std::string, const char *> &czech_table()
         {"Slipp", "Pustit"},
         {"Flytt", "Přesunout"},
         {"Fjern", "Odebrat"},
+        {"Laget med \u2665 av Will", "Vytvořeno s \u2665 od Willa"},
         {"Om Navi5", "O aplikaci Navi5"},
         {"Logge ut?", "Odhlásit se?"},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen. API-nøkkelen er fortsatt gyldig på serveren til du sletter spilleren «Navi5 (PS5)» i Navidrome. Navi5 har ikke lenger passordet og kan ikke tilbakekalle den.", "Přehrávání se zastaví a uložené přihlášení se z konzole smaže. Klíč API zůstává na serveru platný, dokud v Navidrome nesmažete přehrávač „Navi5 (PS5)“. Navi5 už heslo nemá a nemůže klíč zneplatnit."},

@@ -23,6 +23,7 @@ const std::unordered_map<std::string, const char *> &swedish_table()
         {"Slipp", "Släpp"},
         {"Flytt", "Flytta"},
         {"Fjern", "Ta bort"},
+        {"Laget med \u2665 av Will", "Skapad med \u2665 av Will"},
         {"Om Navi5", "Om Navi5"},
         {"Logge ut?", "Logga ut?"},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen. API-nøkkelen er fortsatt gyldig på serveren til du sletter spilleren «Navi5 (PS5)» i Navidrome. Navi5 har ikke lenger passordet og kan ikke tilbakekalle den.", "Uppspelningen stoppas och den sparade inloggningen raderas från konsolen. API-nyckeln är fortfarande giltig på servern tills du tar bort spelaren ”Navi5 (PS5)” i Navidrome. Navi5 har inte längre lösenordet och kan inte återkalla den."},

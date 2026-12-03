@@ -23,6 +23,7 @@ const std::unordered_map<std::string, const char *> &greek_table()
         {"Slipp", "Άφησε"},
         {"Flytt", "Μετακίνηση"},
         {"Fjern", "Αφαίρεση"},
+        {"Laget med \u2665 av Will", "Δημιουργήθηκε με \u2665 από τον Will"},
         {"Om Navi5", "Σχετικά με το Navi5"},
         {"Logge ut?", "Αποσύνδεση;"},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen. API-nøkkelen er fortsatt gyldig på serveren til du sletter spilleren «Navi5 (PS5)» i Navidrome. Navi5 har ikke lenger passordet og kan ikke tilbakekalle den.", "Η αναπαραγωγή σταματά και η αποθηκευμένη σύνδεση διαγράφεται από την κονσόλα. Το κλειδί API παραμένει έγκυρο στον διακομιστή μέχρι να διαγράψετε το πρόγραμμα αναπαραγωγής «Navi5 (PS5)» στο Navidrome. Το Navi5 δεν έχει πλέον τον κωδικό και δεν μπορεί να το ανακαλέσει."},

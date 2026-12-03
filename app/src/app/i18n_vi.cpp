@@ -23,6 +23,7 @@ const std::unordered_map<std::string, const char *> &vietnamese_table()
         {"Slipp", "Thả"},
         {"Flytt", "Di chuyển"},
         {"Fjern", "Xóa khỏi hàng đợi"},
+        {"Laget med \u2665 av Will", "Được tạo với \u2665 bởi Will"},
         {"Om Navi5", "Giới thiệu Navi5"},
         {"Logge ut?", "Đăng xuất?"},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen. API-nøkkelen er fortsatt gyldig på serveren til du sletter spilleren «Navi5 (PS5)» i Navidrome. Navi5 har ikke lenger passordet og kan ikke tilbakekalle den.", "Việc phát sẽ dừng và thông tin đăng nhập đã lưu sẽ bị xóa khỏi máy. Khóa API vẫn có hiệu lực trên máy chủ cho đến khi bạn xóa trình phát “Navi5 (PS5)” trong Navidrome. Navi5 không còn giữ mật khẩu nên không thể thu hồi khóa."},

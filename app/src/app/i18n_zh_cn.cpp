@@ -23,6 +23,7 @@ const std::unordered_map<std::string, const char *> &chinese_simplified_table()
         {"Slipp", "放下"},
         {"Flytt", "移动"},
         {"Fjern", "移除"},
+        {"Laget med \u2665 av Will", "由 Will 用\u2665制作"},
         {"Om Navi5", "关于 Navi5"},
         {"Logge ut?", "要退出登录吗？"},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen. API-nøkkelen er fortsatt gyldig på serveren til du sletter spilleren «Navi5 (PS5)» i Navidrome. Navi5 har ikke lenger passordet og kan ikke tilbakekalle den.", "播放将停止，保存的登录信息将从主机删除。在你于 Navidrome 中删除播放器“Navi5 (PS5)”之前，API 密钥在服务器上仍然有效。Navi5 已不再保存密码，无法撤销该密钥。"},
