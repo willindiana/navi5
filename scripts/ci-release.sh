@@ -6,6 +6,10 @@ set -euo pipefail
 export LC_ALL=C PYTHONDONTWRITEBYTECODE=1
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+# --checks-only: documentation-only PRs (scripts/release-build-paths.py) run the offline
+# checks below and the source gate's builder-root scan of the repository export, no build.
+checks_only=0
+case "${1:-}" in --checks-only) checks_only=1 ;; '') ;; *) echo "usage: $0 [--checks-only]" >&2; exit 2 ;; esac
 [[ -z "$(git status --porcelain --untracked-files=normal)" ]] || { echo 'Commit reviewed source first' >&2; exit 1; }
 [[ ! -e app/build && ! -e build/ci-release && ! -e build/ci-delivery && ! -e build/ci-source && ! -e build/ci-sdk && ! -e build/ci-ffmpeg && ! -e build/ci-modified-fribidi && ! -e build/recipient-relink.tar && ! -e build/recipient-verification ]] || { echo 'Fresh build directories required; preserve previous artifacts elsewhere' >&2; exit 1; }
 # Never inherit local development destinations, overrides or remote logging.
@@ -22,6 +26,15 @@ python3 -B scripts/test-verify-tag-source.py
 python3 -B scripts/test-ci-release.py
 python3 -B scripts/test-source-privacy.py
 python3 -B scripts/test-prepare-ci-inputs.py
+if (( checks_only )); then
+    # The same export and exclusions as assemble-source.py; the same test as check_source_privacy.
+    if git archive --format=tar HEAD -- . ':!docs/media' ':!app/assets/brand' ':!scripts/__pycache__' |
+            grep -qaF "$HOME/"; then
+        echo 'private builder root in the repository export' >&2; exit 1
+    fi
+    echo 'Documentation only: offline checks passed, RELEASE build skipped'
+    exit 0
+fi
 # In the CI image this links its baked toolchain after checking the input stamp;
 # elsewhere it sets up from scratch. Source pins are verified again below either way.
 bash scripts/setup-toolchain.sh

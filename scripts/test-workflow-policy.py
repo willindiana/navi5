@@ -50,6 +50,18 @@ for name in PR_CHECKS:
     require(path.is_file() and not re.search(r"^  push:", path.read_text(), re.M), f"{HOSTS[0]}/{name}: must not repeat the PR's checks on push")
 for path in sorted((ROOT / HOSTS[1]).glob("*.yml")):
     require(not re.search(r"\bpull_request\b", path.read_text()), f"{HOSTS[1]}/{path.name}: PRs are checked on Forgejo, not GitHub")
+# Documentation-only PRs skip the RELEASE build inside the job, never by skipping the
+# workflow or the job (a required check that never reports leaves the PR pending).
+validation = (ROOT / HOSTS[0] / "release-build.yml").read_text()
+require(not re.search(r"^\s+paths(-ignore)?:", validation, re.M), "release-build.yml: path filters would leave required checks pending")
+build_job = validation.split("\n  build:\n", 1)[-1]
+require("run: python3 -B scripts/release-build-paths.py" in build_job and "id: paths" in build_job,
+        "release-build.yml: build job must decide with scripts/release-build-paths.py")
+require(re.search(r"if: steps\.paths\.outputs\.build == 'true'\n(?:.*\n){1,3}?\s+run: bash scripts/ci-release\.sh\n", build_job),
+        "release-build.yml: the full build must run exactly when the path decision says so")
+require(re.search(r"if: steps\.paths\.outputs\.build != 'true'\n\s+run: bash scripts/ci-release\.sh --checks-only\n", build_job),
+        "release-build.yml: a skipped build must still run the offline checks")
+require(build_job.count("steps.paths.outputs.build") >= 3, "release-build.yml: artifact upload must follow the path decision")
 release = (ROOT / HOSTS[1] / "release.yml").read_text()
 jobs = {m.group(1): m.group(2) for m in re.finditer(r"^  ([\w-]+):\n((?:    .*\n|\n)+)", release.split("\njobs:\n", 1)[1], re.M)}
 require(re.search(r"^on:\n  push:\n    tags: \['v\*'\]\n(?!  )", release, re.M), "release.yml: must run only on pushed v* tags")

@@ -10,7 +10,13 @@ branches open PRs there; its runner never executes code from outside contributor
 
 - `host-tests.yml`: the offline suites (`scripts/ci-host-tests.sh`).
 - `release-build.yml`: the full `scripts/ci-release.sh` RELEASE build with the
-  source delivery gate.
+  source delivery gate. Documentation-only PRs (Markdown under `docs/`,
+  `docs/media/`, `README.md`, `AGENTS.md`, `CLAUDE.md`, the PR template; both
+  sides of a rename count) skip the build itself: `scripts/release-build-paths.py`
+  decides inside the `build` job, which then runs only
+  `scripts/ci-release.sh --checks-only` (its offline tests and the source gate's
+  builder-root scan of the repository export). The job always runs, so its required
+  check always reports; anything else, a failed diff or a manual run builds.
 - `pr-checks.yml`, skipped while the title starts with `WIP:`:
   - **PS5 test note**: app-behavior changes need a console test with
     `Result: pass` (see [AGENTS.md](../AGENTS.md)).

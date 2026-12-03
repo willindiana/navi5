@@ -41,14 +41,23 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # This job always runs, so its required check always reports. Documentation-only
+      # PRs skip the build itself (the path rules are in the script).
+      - id: paths
+        name: Does this change need the RELEASE build?
+        run: python3 -B scripts/release-build-paths.py
       - name: Build and enforce source delivery gate
+        if: steps.paths.outputs.build == 'true'
         env:
           LLVM_CONFIG: llvm-config-18
         run: bash scripts/ci-release.sh
+      - name: Documentation only, offline checks without the build
+        if: steps.paths.outputs.build != 'true'
+        run: bash scripts/ci-release.sh --checks-only
       # Never upload on failure, and never create a release or tag.
       # Forgejo-patched v4 uses Forgejo's artifact service, not GitHub's.
       - uses: https://code.forgejo.org/forgejo/upload-artifact@16871d9e8cfcf27ff31822cac382bbb5450f1e1e # patched v4
-        if: success() && github.event_name == 'workflow_dispatch' && inputs.upload_artifacts == 'true'
+        if: success() && steps.paths.outputs.build == 'true' && github.event_name == 'workflow_dispatch' && inputs.upload_artifacts == 'true'
         with:
           name: Navi5-${{ github.sha }}
           path: build/ci-release/
