@@ -73,9 +73,10 @@ or `toolkit/`) is checked on a console **before its PR is marked ready**:
    fails, fix it before asking for review. If you could not test, say so and
    keep the PR title prefixed `WIP:`; never claim a check you did not run.
 
-Media-only behavior (background audio, system media controls, the Media
-gallery entry) exists only on a `--release` build installed as `NAVI00001`.
-Installing it with `scripts/deploy.py --prod` needs separate owner approval
+The Media gallery entry exists only on a `--release` build installed as
+`NAVI00001`. Background audio after suspend is not supported, and system media
+controls are unverified on either build.
+Installing the `--release` build with `scripts/deploy.py --prod` needs separate owner approval
 each time. Releases are checked this way before they are published.
 
 Docs-, CI- and script-only PRs write `N/A:` with a one-line reason instead.

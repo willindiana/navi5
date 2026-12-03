@@ -188,7 +188,10 @@ For each: the confirmation appears top right ("Playing next: <title>" or
 
 ## 11. Release build only
 
-- [ ] `--release`: title `NAVI00001`, Media, version 01.000.001; installs beside
-  DEV; update over the beta keeps the saved login and it still connects.
-- [ ] Background audio and the system media controls behave as before.
+- [ ] `--release`: title `NAVI00001`, Media, the release's version (the login
+  screen shows `vX.Y.Z-<commit>`); installs beside DEV; an update over the
+  previous release keeps the saved login and it still connects.
 - [ ] Icon and title in the Media gallery.
+
+Background audio after suspend is not supported and system media controls are
+unverified: nothing to check here, and no claim in release notes.
