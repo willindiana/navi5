@@ -766,10 +766,19 @@ int main()
             }
             if (menu.state == ui::OptionsMenu::State::Menu) {
                 // Drops down under the header gear (x 1744..1820).
-                ui::glass_panel({1400, 146, 420, 104}, 28);
+                ui::glass_panel({1400, 146, 420, 180}, 28);
                 bool moving = false;
-                menu_drop.to({1414, 160, 392, 76}, 0); menu_drop.draw(dt, 1, &moving, 20);
-                gfx::text(1446, 210, T("Logg ut"), {gfx::SemiBold, 30, 330}, ui::kText);
+                menu_drop.to({1414, 160.f + menu.row * 76, 392, 76}, menu.row); menu_drop.draw(dt, 1, &moving, 20);
+                gfx::text(1446, 210, T("Om Navi5"), {gfx::SemiBold, 30, 330}, ui::kText);
+                gfx::text(1446, 286, T("Logg ut"), {gfx::SemiBold, 30, 330}, ui::kText);
+            } else if (menu.state == ui::OptionsMenu::State::About) {
+                gfx::fill({0, 0, gfx::W, gfx::H}, 0xa0000000);
+                ui::glass_panel({560, 330, 800, 420}, 40);
+                gfx::text(960, 420, "Navi5", {gfx::Bold, 44, 700}, ui::kText, 1);
+                gfx::text(960, 490, std::string(T("Versjon")) + " " + jf::kDiagBuild, {gfx::Medium, 28, 700}, ui::kText, 1);
+                gfx::text(960, 560, "GPL-3.0-or-later", {gfx::Medium, 24, 700}, ui::kText2, 1);
+                gfx::text(960, 600, "github.com/willindiana/navi5", {gfx::Medium, 24, 700}, ui::kText2, 1);
+                ui::draw_pad_hints(960, 690, {{ui::PadButton::Circle, T("Tilbake")}}, 1, 28);
             } else if (menu.state == ui::OptionsMenu::State::Confirm) {
                 gfx::fill({0, 0, gfx::W, gfx::H}, 0xa0000000);
                 ui::glass_panel({410, 290, 1100, 500}, 40);

@@ -23,6 +23,7 @@ const std::unordered_map<std::string, const char *> &indonesian_table()
         {"Slipp", "Lepas"},
         {"Flytt", "Pindahkan"},
         {"Fjern", "Hapus"},
+        {"Om Navi5", "Tentang Navi5"},
         {"Logge ut?", "Keluar?"},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen. API-nøkkelen er fortsatt gyldig på serveren til du sletter spilleren «Navi5 (PS5)» i Navidrome. Navi5 har ikke lenger passordet og kan ikke tilbakekalle den.", "Pemutaran berhenti dan login tersimpan dihapus dari konsol. Kunci API tetap berlaku di server sampai Anda menghapus pemutar “Navi5 (PS5)” di Navidrome. Navi5 tidak lagi menyimpan kata sandi dan tidak dapat mencabut kunci itu."},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen.", "Pemutaran berhenti dan login tersimpan dihapus dari konsol."},

@@ -23,6 +23,7 @@ const std::unordered_map<std::string, const char *> &dutch_table()
         {"Slipp", "Neerzetten"},
         {"Flytt", "Verplaatsen"},
         {"Fjern", "Verwijderen"},
+        {"Om Navi5", "Over Navi5"},
         {"Logge ut?", "Uitloggen?"},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen. API-nøkkelen er fortsatt gyldig på serveren til du sletter spilleren «Navi5 (PS5)» i Navidrome. Navi5 har ikke lenger passordet og kan ikke tilbakekalle den.", "Het afspelen stopt en de opgeslagen login wordt van de console verwijderd. De API-sleutel blijft geldig op de server totdat je de speler ‘Navi5 (PS5)’ in Navidrome verwijdert. Navi5 heeft het wachtwoord niet meer en kan de sleutel niet intrekken."},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen.", "Het afspelen stopt en de opgeslagen login wordt van de console verwijderd."},

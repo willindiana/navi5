@@ -23,6 +23,7 @@ const std::unordered_map<std::string, const char *> &japanese_table()
         {"Slipp", "ここに置く"},
         {"Flytt", "移動"},
         {"Fjern", "削除"},
+        {"Om Navi5", "Navi5について"},
         {"Logge ut?", "ログアウトしますか？"},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen. API-nøkkelen er fortsatt gyldig på serveren til du sletter spilleren «Navi5 (PS5)» i Navidrome. Navi5 har ikke lenger passordet og kan ikke tilbakekalle den.", "再生を停止し、保存されたログイン情報を本体から削除します。APIキーは、Navidromeでプレーヤー「Navi5 (PS5)」を削除するまでサーバー上で有効です。Navi5はパスワードを保持していないため、キーを無効にできません。"},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen.", "再生を停止し、保存されたログイン情報を本体から削除します。"},

@@ -75,6 +75,7 @@ const std::unordered_map<std::string, const char *> &english_table()
         {"Slipp", "Drop"},
         {"Flytt", "Move"},
         {"Fjern", "Remove"},
+        {"Om Navi5", "About Navi5"},
         {"Logge ut?", "Log out?"},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen. API-nøkkelen er fortsatt gyldig på serveren til du sletter spilleren «Navi5 (PS5)» i Navidrome. Navi5 har ikke lenger passordet og kan ikke tilbakekalle den.", "Playback stops and the saved login is deleted from the console. The API key stays valid on the server until you delete the \"Navi5 (PS5)\" player in Navidrome. Navi5 no longer has the password and cannot revoke it."},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen.", "Playback stops and the saved login is deleted from the console."},

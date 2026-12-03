@@ -23,6 +23,7 @@ const std::unordered_map<std::string, const char *> &thai_table()
         {"Slipp", "วาง"},
         {"Flytt", "ย้าย"},
         {"Fjern", "นำออก"},
+        {"Om Navi5", "เกี่ยวกับ Navi5"},
         {"Logge ut?", "ออกจากระบบหรือไม่"},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen. API-nøkkelen er fortsatt gyldig på serveren til du sletter spilleren «Navi5 (PS5)» i Navidrome. Navi5 har ikke lenger passordet og kan ikke tilbakekalle den.", "การเล่นจะหยุดและข้อมูลเข้าสู่ระบบที่บันทึกไว้จะถูกลบออกจากคอนโซล คีย์ API ยังใช้งานได้บนเซิร์ฟเวอร์จนกว่าคุณจะลบเครื่องเล่น “Navi5 (PS5)” ใน Navidrome Navi5 ไม่มีรหัสผ่านแล้วจึงเพิกถอนคีย์ไม่ได้"},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen.", "การเล่นจะหยุดและข้อมูลเข้าสู่ระบบที่บันทึกไว้จะถูกลบออกจากคอนโซล"},

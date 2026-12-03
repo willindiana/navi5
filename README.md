@@ -14,8 +14,8 @@ Navidrome/OpenSubsonic music client for use with a jailbroken PlayStation 5.
   or remove what is coming up.
 - Listen to MP3, FLAC, AAC, M4A and Opus through native PS5 audio output.
 - Connect from one login screen: type the server details on the left, or scan
-  the QR code on the right; saved login reconnects on launch. Log out from the
-  Options menu.
+  the QR code on the right; saved login reconnects on launch. The Options menu
+  shows the version (About Navi5) and has Log out.
 
 ## Controls
 
@@ -27,7 +27,7 @@ Navidrome/OpenSubsonic music client for use with a jailbroken PlayStation 5.
 | Triangle | Play Next: the focused track, album, playlist or artist plays after the current track |
 | Touchpad | Open the fullscreen player |
 | Square | Pause / resume; backspace in Search; remove in the queue view |
-| Options | Menu: Log out (also the gear at the far right of the header) |
+| Options | Menu: About Navi5 (version), Log out (also the gear at the far right of the header) |
 
 In the fullscreen player the control row has previous, play/pause, next, shuffle,
 Stop and Queue; Down moves to the seek bar (Left / Right in 10-second steps,
