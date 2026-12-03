@@ -89,6 +89,8 @@ A new script the bake runs goes into `ci/toolchain-inputs`;
      only `.zip`: store update bots pick the release's single `.zip` asset, and
      catalogs match `Navi5-NN.NNN.NNN.zip`. Both are kept as the run artifact
      `Navi5-vX.Y.Z` for 30 days; their SHA-256 sums are in the run summary.
+     Before the build it restores the PS5 toolchain from the Actions cache (below);
+     on a miss it builds it from scratch as before.
    - **publish** waits for approval of the protected `release` environment. This
      is the hardware gate: download the run artifact, install
      `Navi5-<contentVersion>.zip` as `NAVI00001` (`scripts/deploy.py --prod`, after
@@ -104,6 +106,23 @@ A new script the bake runs goes into `ci/toolchain-inputs`;
    - **verify**: the published assets must hash to the tested artifact. A store
      catalog check runs for information; "pending" is normal until the catalog
      PR is merged.
+
+### Toolchain cache (GitHub)
+
+`release.yml` restores `toolchain/` (payload SDK with the pacbrew sysroot, host
+zlib, the AV1 prefix and the pinned source archives) from the Actions cache under
+`scripts/toolchain-cache-key.sh`: the same input hash that tags the Forgejo CI image,
+plus the runner OS and image and the host LLVM version. It only restores, never
+saves, and uses no partial-key fallback. A tag run can restore only caches of its own
+tag or of the default branch, so `toolchain-cache.yml` keeps the entry on `master`:
+on each mirrored push it looks the key up and builds and saves the toolchain only on
+a miss (`setup-toolchain.sh --stamp` records the inputs); twice a week it restores
+the entry so GitHub does not evict it after seven days without access. It builds
+nothing else and needs no secrets. The restored toolchain is used only when its
+stamp matches the checkout (`setup-toolchain.sh` fails otherwise), every part is
+checked as in a fresh setup, and `ci-release.sh` re-verifies every source pin and
+still rebuilds the release FFmpeg and modified FriBidi. A release whose toolchain
+inputs changed in the same merge misses the cache once and builds from scratch.
 
 If the PS5 test fails, reject the deployment. The tag stays without a release,
 and the fix ships as the next patch version. Tags, releases and assets are never

@@ -85,6 +85,37 @@ require(re.search(r"^on:\n  push:\n    branches: \[master\]\n(?!  )", tagger, re
 require("release-version.py plan" in tagger and "/tags" in tagger and "/commits/${GITHUB_SHA}/pull" in tagger,
         "tag-release.yml: must tag only versions planned from the merged pull request")
 require(not re.search(r"-X (DELETE|PATCH|PUT)|--force|git push", tagger), "tag-release.yml: never move or delete tags")
+# Toolchain cache (GitHub only): keyed on the CI image's toolchain input hash plus the runner,
+# holding only toolchain/. release.yml restores it before the build and never saves;
+# toolchain-cache.yml on master is the only writer and builds nothing else.
+key_script = (ROOT / "scripts/toolchain-cache-key.sh").read_text()
+require('scripts/ci-inputs.sh" --hash' in key_script and "${RUNNER_OS}" in key_script and "${ImageOS}" in key_script
+        and "--version" in key_script, "toolchain-cache-key.sh: key must include the toolchain inputs hash, runner and LLVM")
+CACHE_KEY = "key: ${{ steps.key.outputs.key }}"
+for host in HOSTS:
+    for path in sorted((ROOT / host).glob("*.yml")):
+        text, name = path.read_text(), f"{host}/{path.name}"
+        uses = re.findall(r"uses:\s*\S*actions/cache\S*", text)
+        if host == HOSTS[0] or path.name not in ("release.yml", "toolchain-cache.yml"):
+            require(not uses, f"{name}: no actions/cache here")
+            continue
+        require(all(re.search(r"actions/cache/(restore|save)@", u) for u in uses), f"{name}: use cache/restore or cache/save, not the combined action")
+        require("run: echo \"key=$(bash scripts/toolchain-cache-key.sh)\" >> \"$GITHUB_OUTPUT\"" in text, f"{name}: cache key must come from scripts/toolchain-cache-key.sh")
+        blocks = re.findall(r"uses: actions/cache/.*\n((?:        .*\n)+)", text)
+        require(len(blocks) == len(uses), f"{name}: unreadable cache step")
+        for block in blocks:
+            require("path: toolchain\n" in block and CACHE_KEY in block and "restore-keys" not in block,
+                    f"{name}: the cache holds toolchain/ under the exact key only")
+release_build = jobs.get("build", "")
+require("actions/cache/save" not in release and release.count("actions/cache/restore@") == 1, "release.yml: restore the toolchain cache once, never save")
+require("actions/cache/restore@" in release_build and release_build.index("actions/cache/restore@") < release_build.index("run: bash scripts/ci-release.sh"),
+        "release.yml: restore the toolchain before the build")
+warmer = (ROOT / HOSTS[1] / "toolchain-cache.yml").read_text()
+require(re.search(r"^on:\n  push:\n    branches: \[master\]\n  schedule:\n(?:    .*\n)+  workflow_dispatch:\n(?!  )", warmer, re.M),
+        "toolchain-cache.yml: only master pushes, the schedule and manual runs (the default branch's cache scope)")
+require(re.search(r"^permissions:\n  contents: read$", warmer, re.M) and "contents: write" not in warmer, "toolchain-cache.yml: read-only")
+require("scripts/setup-toolchain.sh --stamp" in warmer and "ci-release.sh" not in warmer and "gh " not in warmer,
+        "toolchain-cache.yml: builds and stamps the toolchain only")
 live = (ROOT / HOSTS[1] / "navidrome-live.yml").read_text()
 require("push:" not in live, "navidrome-live.yml: must not gate pushes on a moving upstream image")
 if errors:
