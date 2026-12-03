@@ -33,7 +33,7 @@ neutral `/sdk` prefix. Matching archive and modified source go to assembler.
 Actual unchanged replay, changed-library link, conversion, segment alignment,
 imports and SELF integrity remain independently checked; COMPLETE never forced.
 
-Final `build/ci-release` must contain exactly normal ZIP and source ZIP plus
+Final `build/ci-release` must contain exactly the install ZIP and source tar.gz plus
 existing packaging metadata as checked by `package-release.py`. Build receipt,
 source manifest, source export and package all identify actual checked-out HEAD.
 Private history hash is not public history hash: exporting selected public
