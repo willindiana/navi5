@@ -14,11 +14,21 @@ branches open PRs there; its runner never executes code from outside contributor
 - `pr-checks.yml`, skipped while the title starts with `WIP:`:
   - **PS5 test note**: app-behavior changes need a console test with
     `Result: pass` (see [AGENTS.md](../AGENTS.md)).
-  - **Release label**: exactly one of `release:major`, `release:minor`,
-    `release:patch`, `release:skip`. For the first three, `contentVersion` in
-    `app/sce_sys/param.json` must be the last released version bumped that way
-    and `docs/releases/vX.Y.Z.md` must exist. `release:skip` keeps the version
-    unchanged, and is refused while `master` carries an unreleased version.
+  - **Release label and notes**: exactly one of `release:major`,
+    `release:minor`, `release:patch`, `release:skip`. For the first three the
+    PR's `## Release notes` section must hold viewer-facing notes (at most 200
+    words, no lines starting with `#`, links relative to the repository root);
+    `release:skip` may write `N/A`. No version bump or notes file is needed.
+
+## Versions
+
+Tags are the only version source. `app/sce_sys/param.json` holds the
+placeholder `contentVersion` `00.000.000`; `app/scripts/build.sh` stamps the real
+`NN.NNN.NNN` into the packaged copy: `NAVI5_CONTENT_VERSION` when set (the
+release workflow passes the tag's version), otherwise the newest release tag in
+the checkout (`scripts/release-version.py describe`), so DEV and validation
+builds show the last release plus their commit. The source tree and therefore
+the tag archive stay unchanged by the build.
 
 ## CI image
 
@@ -44,19 +54,29 @@ A new script the bake runs goes into `ci/toolchain-inputs`;
 
 ## Merge to master
 
-1. **Tag (Forgejo, `tag-release.yml`)**: when `contentVersion` has no tag yet and
-   is above the last release (`scripts/release-version.py plan`), the merge commit
-   is tagged `vX.Y.Z` through the Forgejo API. The tag is created on Forgejo
-   because the push mirror makes GitHub an exact copy: a tag created only on
-   GitHub would be removed by the next sync.
+1. **Tag (Forgejo, `tag-release.yml`)**: the job looks up the merged PR of the
+   pushed commit (`GET /repos/{owner}/{repo}/commits/{sha}/pull`).
+   `scripts/release-version.py plan` checks its label and notes again, bumps the
+   newest release tag by the label (`release:skip`: nothing) and refuses a merge
+   whose history lacks the newest release (an older merge never releases after a
+   newer one). The merge commit is tagged `vX.Y.Z` through the Forgejo API as an
+   annotated tag whose message is `Navi5 vX.Y.Z` plus the PR's release notes. A
+   commit that already has a release tag is skipped, and an existing tag is never
+   moved. The tag is created on Forgejo because the push mirror makes GitHub an
+   exact copy: a tag created only on GitHub would be removed by the next sync.
+   Only the merging PR's notes are used; every non-skip merge is its own release.
 2. The push mirror brings the tag to GitHub (on push, and at least every 10 minutes).
 3. **Release (GitHub, `release.yml`)**, on the `v*` tag:
-   - **plan**: the tag must name its commit's `contentVersion`, be above every
-     other release and point at a commit on `master` (`release-version.py check-tag`).
-   - **build**: `scripts/ci-release.sh`, which must produce exactly
-     `Navi5-<contentVersion>.zip` and `Navi5-<contentVersion>-third-party-source.zip`.
-     Both are kept as the run artifact `Navi5-vX.Y.Z` for 30 days; their SHA-256
-     sums are in the run summary.
+   - **plan**: the tag must be a final `vX.Y.Z` above every other release, point
+     at a commit on `master` and contain the previous release
+     (`release-version.py check-tag`); the annotated tag must carry release notes
+     (`release-version.py notes`, rendered into the run summary).
+   - **build**: `scripts/ci-release.sh` with `NAVI5_CONTENT_VERSION` set to the
+     tag's version, which must produce exactly `Navi5-<contentVersion>.zip` and
+     `Navi5-<contentVersion>-third-party-source.tar.gz`. The install ZIP is the
+     only `.zip`: store update bots pick the release's single `.zip` asset, and
+     catalogs match `Navi5-NN.NNN.NNN.zip`. Both are kept as the run artifact
+     `Navi5-vX.Y.Z` for 30 days; their SHA-256 sums are in the run summary.
    - **publish** waits for approval of the protected `release` environment. This
      is the hardware gate: download the run artifact, install
      `Navi5-<contentVersion>.zip` as `NAVI00001` (`scripts/deploy.py --prod`, after
@@ -65,8 +85,10 @@ A new script the bake runs goes into `ci/toolchain-inputs`;
      bytes are published; nothing is rebuilt. The job refuses an environment
      without required reviewers and an existing release, checks the tag is the
      built commit, runs `scripts/verify-tag-source.py`, and creates the GitHub
-     release on the existing tag with both ZIPs and `docs/releases/vX.Y.Z.md` as
-     notes (links pinned to the tag).
+     release on the existing tag with both assets. The body is the tag message's
+     notes followed by the standard download text in
+     [releases/DOWNLOADS.md](releases/DOWNLOADS.md), with relative links pinned
+     to the tag.
    - **verify**: the published assets must hash to the tested artifact. A store
      catalog check runs for information; "pending" is normal until the catalog
      PR is merged.
@@ -103,10 +125,14 @@ submissions are separate, owner-approved catalog PRs.
 
 ## Packaging and source
 
-`build/ci-release/` holds exactly the two ZIPs, with matching build/source
-identity and checksums. Navi5's own source is the release tag's automatic source
-archive; the third-party asset records the commit that tag must be, which
-`scripts/verify-tag-source.py` checks before publishing. See
+`build/ci-release/` holds exactly the install ZIP and the third-party source
+`.tar.gz` (sorted members, fixed time and owner, gzip without name or time, so
+the same kit gives the same bytes), with matching build/source identity and
+checksums. Navi5's own source is the release tag's automatic source archive; the
+third-party asset records the commit that tag must be and the version the build
+stamped (its `validation.json` `version` must be the tag), which
+`scripts/verify-tag-source.py` checks before publishing. The tag archive plus
+`NAVI5_CONTENT_VERSION` reproduces the build inputs. See
 [RECIPIENT_RELINK.md](RECIPIENT_RELINK.md), [source identity](SOURCE.md) and
 [build](DEVELOPMENT.md).
 

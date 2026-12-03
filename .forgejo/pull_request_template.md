@@ -2,11 +2,19 @@
 
 <!-- What changes for the viewer or the developer, in a few lines. -->
 
-## Release
+## Release notes
 
-<!-- Label this PR with exactly one of release:major, release:minor,
-release:patch or release:skip. A release label also needs the contentVersion
-bump in app/sce_sys/param.json and docs/releases/vX.Y.Z.md. -->
+<!--
+Label this PR with exactly one of release:major, release:minor, release:patch or
+release:skip. Merging a release label tags the next version automatically.
+
+release:major/minor/patch: what changes for viewers and any important limits,
+at most 200 words. No headings (lines starting with #); use **bold**. Links
+relative to the repository root. The download instructions are added for you.
+These words become the GitHub release text.
+
+release:skip: write N/A.
+-->
 
 ## PS5 test
 

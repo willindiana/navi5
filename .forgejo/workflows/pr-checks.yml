@@ -1,7 +1,7 @@
 name: PR checks
 # The scripts read the PR from the runner's event file; the description is never
 # interpolated into the shell. Work-in-progress PRs (title "WIP:") are skipped.
-# Release labels and versions: scripts/release-version.py (rules in AGENTS.md).
+# Release label and release notes: scripts/release-version.py (rules in AGENTS.md).
 on:
   pull_request:
     branches: [master]
@@ -28,5 +28,5 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Release label and version
+      - name: Release label and notes
         run: python3 -B scripts/release-version.py check-pr

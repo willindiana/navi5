@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import runpy
@@ -15,10 +16,17 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / 'app/build'
 
 
+def built_version():
+    """contentVersion (NN.NNN.NNN) stamped into the built package; must be the requested one."""
+    version = json.loads((BUILD / 'app/NAVI00001/sce_sys/param.json').read_text())['contentVersion']
+    require(re.fullmatch(r'[0-9]{2}\.[0-9]{3}\.[0-9]{3}', version), 'invalid built contentVersion')
+    require(version == os.environ.get('NAVI5_CONTENT_VERSION'), 'built contentVersion is not NAVI5_CONTENT_VERSION')
+    return version
+
+
 def release_version():
-    """vX.Y.Z of the checked-out contentVersion (NN.NNN.NNN)."""
-    parts = json.loads((ROOT / 'app/sce_sys/param.json').read_text())['contentVersion'].split('.')
-    return 'v' + '.'.join(str(int(part)) for part in parts)
+    """vX.Y.Z of the built contentVersion."""
+    return 'v' + '.'.join(str(int(part)) for part in built_version().split('.'))
 
 
 def require(condition, message):
@@ -70,7 +78,7 @@ def check_build():
     expected[pfs.name] = pfs
     archive = BUILD / f'app/Navi5-{param["contentVersion"]}.zip'
     check_zip(archive, expected)
-    receipt = {'version': release_version(), 'revision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
+    receipt = {'version': release_version(), 'content_version': built_version(), 'revision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
                'mode': 'RELEASE; Media 65536; no DEV', 'imports': needed,
                'self': inspection.splitlines()[1:], 'source_status': 'INCOMPLETE; NOT FOR DISTRIBUTION',
                'compiler': subprocess.check_output(['clang', '--version'], text=True).splitlines()[0],

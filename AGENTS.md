@@ -23,18 +23,20 @@ of logs, PR text and screenshots.
 
 ## Releases
 
-Merging to `master` releases automatically when the PR raised the version
-(details: [docs/CI_RELEASE.md](docs/CI_RELEASE.md)). The owner decides the label:
+Every merge to `master` with a release label is released (details:
+[docs/CI_RELEASE.md](docs/CI_RELEASE.md)). The owner decides the label:
 
-- `release:major` / `release:minor` / `release:patch`: bump `contentVersion` in
-  `app/sce_sys/param.json` from the last release accordingly (`NN.NNN.NNN`,
-  e.g. `01.002.000` is v1.2.0) and add `docs/releases/vX.Y.Z.md` with the
-  viewer-facing notes for everything released since the last tag.
-- `release:skip`: no version change (docs, CI, internal refactors).
+- `release:major` / `release:minor` / `release:patch`: the merge is tagged with
+  the last release bumped accordingly. The PR's `## Release notes` section
+  (viewer-facing, at most 200 words, no headings) becomes the release text.
+- `release:skip`: nothing is released (docs, CI, internal refactors); notes `N/A`.
 
-Never create tags or GitHub releases by hand. On merge, Forgejo tags the new
-version; the mirror brings the tag to GitHub, which builds the ZIPs and publishes
-them after the owner's PS5 test and approval.
+Do not edit `contentVersion` in `app/sce_sys/param.json`: it stays `00.000.000`
+and builds stamp the real version (`NN.NNN.NNN`, e.g. `01.002.000` is v1.2.0)
+from the tag. Never create tags or GitHub releases by hand. On merge, Forgejo
+tags the new version; the mirror brings the tag to GitHub, which builds the
+install ZIP and the source archive and publishes them after the owner's PS5
+test and approval.
 
 ## Build and offline tests
 
