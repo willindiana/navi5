@@ -1,9 +1,11 @@
 name: Tag release
-# On master: when contentVersion has no tag yet and is above the last release,
-# tag the merge commit vX.Y.Z. The push mirror carries the tag to GitHub, where
-# release.yml builds it, waits for the owner's PS5 test and approval, and
-# publishes. The tag is created here because the mirror makes GitHub an exact
-# copy of this repository: a tag created only on GitHub would be removed.
+# On master: find the merged pull request for this commit. Its release label decides
+# the next version after the last tag (release:skip tags nothing), and its
+# "## Release notes" section becomes the annotated tag's message. The push mirror
+# carries the tag to GitHub, where release.yml builds it with that version, waits for
+# the owner's PS5 test and approval, and publishes with the notes. The tag is created
+# here because the mirror makes GitHub an exact copy of this repository: a tag created
+# only on GitHub would be removed. Nothing is pushed to master.
 on:
   push:
     branches: [master]
@@ -16,17 +18,18 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - id: plan
-        name: Is this commit a new version?
-        run: python3 -B scripts/release-version.py plan "$GITHUB_SHA"
-      - name: Create the tag (never moves or replaces one)
-        if: steps.plan.outputs.release == 'true'
+      - name: Tag the merge from its pull request's label and notes (never moves or replaces a tag)
         env:
           TOKEN: ${{ github.token }}
-          TAG: ${{ steps.plan.outputs.tag }}
         run: |
           set -euo pipefail
-          python3 -I -c 'import json,os; print(json.dumps({"tag_name": os.environ["TAG"], "target": os.environ["GITHUB_SHA"], "message": "Navi5 " + os.environ["TAG"]}))' \
-            | curl -fsS -X POST -H "Authorization: token ${TOKEN}" -H 'Content-Type: application/json' --data @- \
-                "${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}/tags" >/dev/null
-          echo "tagged ${TAG} at ${GITHUB_SHA}"
+          work="$(mktemp -d)"
+          curl -fsS -H "Authorization: token ${TOKEN}" -o "${work}/pr.json" \
+              "${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pull" \
+            || { echo "::error::no merged pull request found for ${GITHUB_SHA}"; exit 1; }
+          python3 -B scripts/release-version.py plan "$GITHUB_SHA" "${work}/pr.json" "${work}/tag.json"
+          if [ -s "${work}/tag.json" ]; then
+            curl -fsS -X POST -H "Authorization: token ${TOKEN}" -H 'Content-Type: application/json' \
+                --data @"${work}/tag.json" "${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}/tags" >/dev/null
+            echo "tagged at ${GITHUB_SHA}"
+          fi

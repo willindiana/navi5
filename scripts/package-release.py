@@ -2,19 +2,54 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Package two public assets from validated delivery; never publish or rebuild.
 
-Navi5-<version>.zip is the install folder. Navi5-<version>-third-party-source.zip
-holds what the tag's own source archive cannot: pinned third-party source
+Navi5-<version>.zip is the install folder and the only .zip asset (store update
+bots pick the release's single .zip). Navi5-<version>-third-party-source.tar.gz holds what the tag's own source archive cannot: pinned third-party source
 tarballs, the recipient relink capture, the modified FriBidi, and the manifest
 and verification receipts. Navi5's own source is the host's automatic source
 archive of the release tag, which must point at the commit manifest.json records
 (scripts/verify-tag-source.py checks that before publication).
 """
+import gzip
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
 import sys
+import tarfile
 import zipfile
+
+# Fixed member metadata so the same kit always gives the same bytes.
+MTIME = 1794268800  # 2026-11-10 00:00:00 UTC
+
+
+def reproducible_tar_gz(files):
+    """Sorted regular files, fixed mtime, root owner, mode 0644; gzip without name or time (gzip -n)."""
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode='w', format=tarfile.PAX_FORMAT) as tar:
+        for name, data in sorted(files.items()):
+            info = tarfile.TarInfo(name)
+            info.size, info.mtime, info.mode = len(data), MTIME, 0o644
+            info.uid = info.gid = 0
+            info.uname = info.gname = ''
+            tar.addfile(info, io.BytesIO(data))
+    out = io.BytesIO()
+    with gzip.GzipFile(filename='', mode='wb', fileobj=out, compresslevel=9, mtime=0) as zipped:
+        zipped.write(raw.getvalue())
+    return out.getvalue()
+
+
+def read_tar_gz(path):
+    """Members of a source asset as {name: bytes}; only plain, unique, relative regular files."""
+    files = {}
+    with tarfile.open(path, mode='r:gz') as tar:
+        for member in tar:
+            parts = member.name.split('/')
+            require(member.isreg() and not member.name.startswith('/') and '..' not in parts and '' not in parts,
+                    'unsafe source asset member: ' + member.name)
+            require(member.name not in files, 'duplicate source asset member: ' + member.name)
+            files[member.name] = tar.extractfile(member).read()
+    return files
 
 
 def require(condition, message):
@@ -83,6 +118,8 @@ def package(original, kit, output):
         f'Navi5 source: the automatic source archive of the release tag at commit {revision}.\n'
         'Download that tag archive first; it has the build, relink and install instructions.\n'
         'source/manifest.json records the same commit. A tag at any other commit is not this release.\n'
+        f'contentVersion {param["contentVersion"]} was stamped at build time (the tree holds 00.000.000):\n'
+        f'rebuild from the tag archive with NAVI5_CONTENT_VERSION={param["contentVersion"]}.\n'
         f'The export checked during validation (git archive of that commit, SHA-256 {export_digest}) is not\n'
         'shipped here; a host-generated tag archive has different container bytes but the same files:\n'
         '.gitattributes export-ignore applies the exclusions manifest.json lists (source_export_excludes).\n'
@@ -90,21 +127,13 @@ def package(original, kit, output):
         'source/SHA256SUMS covers the shipped source files; root SHA256SUMS covers this archive.\n'
         'This recipe checks rebuilds; binary identity across LLVM versions is not promised.\n').encode()
     files['SHA256SUMS'] = ''.join(f'{digest(data)}  {name}\n' for name, data in sorted(files.items())).encode()
-    source = output / f'Navi5-{param["contentVersion"]}-third-party-source.zip'
-    with zipfile.ZipFile(source, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zipped:
-        for name, data in sorted(files.items()):
-            info = zipfile.ZipInfo(name, (2026, 11, 10, 0, 0, 0))
-            info.create_system = 3
-            info.external_attr = 0o100644 << 16
-            info.compress_type = zipfile.ZIP_DEFLATED
-            zipped.writestr(info, data, compresslevel=9)
-    with zipfile.ZipFile(source) as zipped:
-        require(zipped.testzip() is None and set(zipped.namelist()) == set(files), 'source ZIP validation failed')
-        require('source/navi5.tar' not in zipped.namelist(), 'repository export must not be shipped twice')
-        for name, data in files.items():
-            require(zipped.read(name) == data, 'source ZIP bytes changed')
+    source = output / f'Navi5-{param["contentVersion"]}-third-party-source.tar.gz'
+    source.write_bytes(reproducible_tar_gz(files))
+    require(read_tar_gz(source) == files, 'source archive validation failed')
+    require('source/navi5.tar' not in files, 'repository export must not be shipped twice')
     require(set(output.iterdir()) == {install, source}, 'expected exactly two assets')
-    print(f'Packaging PASS: revision {receipt["revision"]}; exactly two ZIPs; CRCs, bytes and checksum coverage verified', flush=True)
+    require([p for p in output.iterdir() if p.suffix == '.zip'] == [install], 'the install ZIP must be the only .zip')
+    print(f'Packaging PASS: revision {receipt["revision"]}; install ZIP + source tar.gz; CRCs, bytes and checksum coverage verified', flush=True)
     print(f'TAG SOURCE: release tag must be commit {revision}; check with scripts/verify-tag-source.py', flush=True)
     for path in (install, source):
         print(f'ASSET {path.name}: {path.stat().st_size} bytes; SHA-256 {digest(path.read_bytes())}', flush=True)

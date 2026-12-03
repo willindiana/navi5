@@ -58,7 +58,7 @@ def main():
     parser.add_argument('--tag', required=True)
     parser.add_argument('--content-version', required=True)
     parser.add_argument('--sha256', required=True, help='expected install hash from independently approved frozen receipt')
-    parser.add_argument('--install', type=Path, help='optional local install ZIP to compare with expected hash; never source ZIP')
+    parser.add_argument('--install', type=Path, help='optional local install ZIP to compare with expected hash; never the source archive')
     parser.add_argument('--attempts', type=int, default=1)
     parser.add_argument('--interval', type=int, default=60)
     args = parser.parse_args()

@@ -59,10 +59,17 @@ require("required_reviewers" in jobs.get("publish", ""), "release.yml: publish m
 require(all("contents: write" not in body for name, body in jobs.items() if name != "publish"), "release.yml: only publish may write")
 require("verify-tag-source.py" in jobs.get("publish", "") and "--verify-tag" in jobs.get("publish", ""),
         "release.yml: publish must use the existing tag and verify it against the source asset")
+for job in ("plan", "publish"):
+    require("release-version.py notes" in jobs.get(job, ""), f"release.yml: {job} must take the release body from the tag message")
+require("NAVI5_CONTENT_VERSION: ${{ needs.plan.outputs.version }}" in jobs.get("build", ""),
+        "release.yml: build must stamp the tag's version")
+require(".tar.gz" in jobs.get("publish", "") and len(re.findall(r'\.zip"', jobs.get("publish", ""))) == 1,
+        "release.yml: publish exactly one .zip (the install ZIP) beside the source tar.gz")
 require(not re.search(r"--clobber|delete|--force|-f\b|--target|git push", release), "release.yml: never create, move or replace tags, releases or assets")
 tagger = (ROOT / HOSTS[0] / "tag-release.yml").read_text()
 require(re.search(r"^on:\n  push:\n    branches: \[master\]\n(?!  )", tagger, re.M), "tag-release.yml: must run only on pushes to master")
-require("release-version.py plan" in tagger and "/tags" in tagger, "tag-release.yml: must tag only planned new versions")
+require("release-version.py plan" in tagger and "/tags" in tagger and "/commits/${GITHUB_SHA}/pull" in tagger,
+        "tag-release.yml: must tag only versions planned from the merged pull request")
 require(not re.search(r"-X (DELETE|PATCH|PUT)|--force|git push", tagger), "tag-release.yml: never move or delete tags")
 live = (ROOT / HOSTS[1] / "navidrome-live.yml").read_text()
 require("push:" not in live, "navidrome-live.yml: must not gate pushes on a moving upstream image")

@@ -11,6 +11,8 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import io
+import tarfile
 import tempfile
 import zipfile
 
@@ -62,24 +64,28 @@ with tempfile.TemporaryDirectory() as directory:
             info = zipfile.ZipInfo(name)
             info.external_attr = 0o100777 << 16
             z.writestr(info, data)
-    (kit / 'validation.json').write_text(json.dumps({'revision': revision,
+    (kit / 'validation.json').write_text(json.dumps({'revision': revision, 'version': 'v1.0.0',
         'source_status': 'COMPLETE; independently replayed recipient source kit',
         'sha256': {'app/build/app/original.zip': pack.digest(original.read_bytes())}}))
     pack.package(original, kit, root / 'out')
-    asset = root / 'out/Navi5-01.000.000-third-party-source.zip'
+    asset = root / 'out/Navi5-01.000.000-third-party-source.tar.gz'
 
     def rejects(path, tag, why):
         try:
             check.verify(path, tag, repo)
-        except (ValueError, subprocess.CalledProcessError, KeyError):
+        except (ValueError, subprocess.CalledProcessError, KeyError, tarfile.TarError):
             return
         raise AssertionError('accepted: ' + why)
 
     rejects(asset, 'v1.0.0', 'tag that does not exist')
     git(repo, 'tag', 'v1.0.0')
     assert check.verify(asset, 'v1.0.0', repo) == revision
-    git(repo, 'tag', '-a', 'v1.0.0-annotated', '-m', 'release')   # Annotated tags peel to the commit.
-    assert check.verify(asset, 'v1.0.0-annotated', repo) == revision
+    git(repo, 'tag', '-d', 'v1.0.0')
+    git(repo, 'tag', '-a', 'v1.0.0', '-m', 'Navi5 v1.0.0\n\nnotes')   # Annotated tags peel to the commit.
+    assert check.verify(asset, 'v1.0.0', repo) == revision
+    # The receipt names the version the build stamped: another tag on the same commit is not it.
+    git(repo, 'tag', 'v1.0.2')
+    rejects(asset, 'v1.0.2', 'tag naming a version the asset was not built as')
 
     # A tag on any later commit is a different release, even a docs-only one.
     (repo / 'README.md').write_text('later\n')
@@ -92,13 +98,10 @@ with tempfile.TemporaryDirectory() as directory:
 
     # Tampered or stale assets: wrong commit in the manifest, an added export, broken sums.
     def rewrite(name, change):
-        with zipfile.ZipFile(asset) as z:
-            files = {n: z.read(n) for n in z.namelist()}
+        files = check.members(asset)
         change(files)
         path = root / name
-        with zipfile.ZipFile(path, 'w') as z:
-            for n, data in files.items():
-                z.writestr(n, data)
+        path.write_bytes(pack.reproducible_tar_gz(files))
         return path
 
     def resum(files):
@@ -109,25 +112,34 @@ with tempfile.TemporaryDirectory() as directory:
     def other_commit(files):
         files['source/manifest.json'] = json.dumps({'revision': 'f' * 40, 'status': 'COMPLETE'}).encode()
         resum(files)
-    rejects(rewrite('other.zip', other_commit), 'v1.0.0', 'manifest naming another commit')
+    rejects(rewrite('other.tar.gz', other_commit), 'v1.0.0', 'manifest naming another commit')
 
     def incomplete(files):
         files['source/manifest.json'] = json.dumps({'revision': revision, 'status': 'INCOMPLETE'}).encode()
         resum(files)
-    rejects(rewrite('incomplete.zip', incomplete), 'v1.0.0', 'INCOMPLETE manifest')
+    rejects(rewrite('incomplete.tar.gz', incomplete), 'v1.0.0', 'INCOMPLETE manifest')
 
     def with_export(files):
         files['source/navi5.tar'] = export
         resum(files)
-    rejects(rewrite('duplicate.zip', with_export), 'v1.0.0', 'asset carrying a repository export again')
+    rejects(rewrite('duplicate.tar.gz', with_export), 'v1.0.0', 'asset carrying a repository export again')
 
     def unsummed(files):
         files['source/relink.tar'] = b'swapped objects'
-    rejects(rewrite('unsummed.zip', unsummed), 'v1.0.0', 'relink capture changed without checksums')
+    rejects(rewrite('unsummed.tar.gz', unsummed), 'v1.0.0', 'relink capture changed without checksums')
 
     def extra(files):
         files['source/unlisted.bin'] = b'not covered'
-    rejects(rewrite('extra.zip', extra), 'v1.0.0', 'file outside checksum coverage')
+    rejects(rewrite('extra.tar.gz', extra), 'v1.0.0', 'file outside checksum coverage')
+
+    def built_as_other_version(files):
+        receipt = json.loads(files['validation.json'])
+        receipt['version'] = 'v1.0.1'
+        files['validation.json'] = json.dumps(receipt).encode()
+        resum(files)
+    rejects(rewrite('version.tar.gz', built_as_other_version), 'v1.0.0', 'receipt naming another version')
+    (root / 'not-gzip.tar.gz').write_bytes(b'PK\3\4 not a tar')
+    rejects(root / 'not-gzip.tar.gz', 'v1.0.0', 'ZIP or garbage instead of tar.gz')
 
     # The archive must still equal what was validated: un-ignoring art changes it.
     git(repo, 'checkout', '-q', 'v1.0.0')

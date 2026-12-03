@@ -4,6 +4,8 @@
 import importlib.util
 import json
 from pathlib import Path
+import gzip
+import tarfile
 import tempfile
 import zipfile
 
@@ -37,7 +39,21 @@ with tempfile.TemporaryDirectory() as directory:
                'sha256': {'app/build/app/original.zip': pack.digest(original.read_bytes())}}
     (kit / 'validation.json').write_text(json.dumps(receipt))
     install = pack.package(original, kit, root / 'out')
-    assert len(list(install.parent.iterdir())) == 2
+    source = install.with_name('Navi5-01.000.000-third-party-source.tar.gz')
+    assert sorted(p.name for p in install.parent.iterdir()) == sorted([install.name, source.name])
+    # Store update bots take the release's only .zip: that must be the install ZIP.
+    assert [p.name for p in install.parent.glob('*.zip')] == ['Navi5-01.000.000.zip']
+    # Reproducible: same kit, same bytes; gzip header without name or time, fixed tar metadata.
+    again = pack.package(original, kit, root / 'again')
+    assert again.read_bytes() == install.read_bytes()
+    assert (root / 'again' / source.name).read_bytes() == source.read_bytes()
+    header = source.read_bytes()[:10]
+    assert header[3] & 0x08 == 0 and header[4:8] == b'\0\0\0\0'   # no FNAME, MTIME 0 (gzip -n)
+    with tarfile.open(source, 'r:gz') as tar:
+        infos = tar.getmembers()
+        assert [i.name for i in infos] == sorted(i.name for i in infos)
+        assert all(i.isreg() and i.mtime == pack.MTIME and i.uid == i.gid == 0 and not i.uname and not i.gname
+                   and i.mode == 0o644 for i in infos)
     with zipfile.ZipFile(install) as z:
         assert set(z.namelist()) == {n for n in payload if n.startswith('NAVI00001/')}
         assert z.testzip() is None
@@ -45,7 +61,17 @@ with tempfile.TemporaryDirectory() as directory:
             assert z.read(m) == payload[m.filename]
             assert (m.external_attr >> 16) & 0o777 == 0o777
     assert not install.with_name('Navi5-01.000.000-source.zip').exists() # Old name is gone.
-    with zipfile.ZipFile(install.with_name('Navi5-01.000.000-third-party-source.zip')) as z:
+    class Kit:   # the tar.gz asset, read like the old ZIP
+        def __init__(self, path):
+            self.files = pack.read_tar_gz(path)
+
+        def namelist(self):
+            return list(self.files)
+
+        def read(self, name):
+            return self.files[name]
+    if True:
+        z = Kit(source)
         names = set(z.namelist())
         # The repository export is not shipped twice: the tag archive is Navi5's source.
         assert 'source/navi5.tar' not in names and not any(n.endswith('navi5.tar') for n in names)
@@ -66,6 +92,7 @@ with tempfile.TemporaryDirectory() as directory:
         assert json.loads(z.read('source/manifest.json'))['revision'] == REVISION
         notes = z.read('DISTRIBUTION.md').decode()
         assert REVISION in notes and 'tag' in notes and pack.digest(b'source fixture') in notes
+        assert 'NAVI5_CONTENT_VERSION=01.000.000' in notes
         assert z.read('validation.json') == (kit / 'validation.json').read_bytes()
         assert pack.digest(install.read_bytes()).encode() in z.read('DISTRIBUTION.md')
         for line in z.read('SHA256SUMS').decode().splitlines():
@@ -132,4 +159,23 @@ with tempfile.TemporaryDirectory() as directory:
         receipt['sha256']['app/build/app/original.zip'] = pack.digest(original.read_bytes())
         (kit / 'validation.json').write_text(json.dumps(receipt))
         rejects('unsafe-member')
-print('PASS: two assets, title bytes/modes, third-party source without repository export, tag commit identity, checksums; unsafe inputs rejected')
+def bad_tar(name, kind=tarfile.REGTYPE):
+    import io
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode='w:gz') as tar:
+        info = tarfile.TarInfo(name)
+        info.type = kind
+        tar.addfile(info, io.BytesIO(b'') if kind == tarfile.REGTYPE else None)
+    return raw.getvalue()
+
+
+with tempfile.TemporaryDirectory() as directory:
+    for name, kind in (('../escape', tarfile.REGTYPE), ('/abs', tarfile.REGTYPE), ('link', tarfile.SYMTYPE), ('dir', tarfile.DIRTYPE)):
+        path = Path(directory) / 'bad.tar.gz'
+        path.write_bytes(bad_tar(name, kind))
+        try:
+            pack.read_tar_gz(path)
+        except ValueError:
+            continue
+        raise AssertionError('unsafe tar member accepted: ' + name)
+print('PASS: install ZIP + reproducible source tar.gz, title bytes/modes, third-party source without repository export, tag commit identity, checksums; unsafe inputs rejected')

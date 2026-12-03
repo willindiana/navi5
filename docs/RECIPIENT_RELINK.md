@@ -8,14 +8,15 @@ Target supported setup: ShadowMount 1.7beta11. No claim for other loader or firm
 1. Download the tag source archive from GitHub (the release page's "Source code"
    link for the release tag) and extract it: that is Navi5's own source, with
    these instructions and every build script. Download
-   `Navi5-<version>-third-party-source.zip` from the same release and verify its
-   root `SHA256SUMS`, then `source/SHA256SUMS` from `source/`. Its
+   `Navi5-<version>-third-party-source.tar.gz` from the same release, extract it
+   into a new directory and verify its root `SHA256SUMS`, then
+   `source/SHA256SUMS` from `source/`. Its
    `source/manifest.json` `revision` must be the commit the tag points at.
    Extract `source/relink.tar` into a new directory, enter `relink`, run
    `ld.lld @response.txt` with its recorded version. Compare ELF hash with
    supplied baseline before editing anything.
 2. Rebuild LGPL FFmpeg/FriBidi/libiconv using the supplied source tarballs (in
-   the third-party source ZIP) and the recipes in the tag archive. Find intended
+   the third-party source archive) and the recipes in the tag archive. Find intended
    archive using `llvm-nm` and response ordering; replace only that archive. Keep
    its basename/location. Run `ld.lld @response.txt` again. ABI changes may require
    rebuilding app objects from supplied source. Modification and reverse engineering
@@ -35,22 +36,26 @@ Target supported setup: ShadowMount 1.7beta11. No claim for other loader or firm
 
 ## Normal release download and CI packaging
 
-Download `Navi5-01.000.001.zip` for installation, not the
-`-third-party-source.zip`. Extract into a fresh directory; its only root is
+Download `Navi5-<version>.zip` (for example `Navi5-01.000.002.zip`) for
+installation; it is the release's only `.zip`. The
+`-third-party-source.tar.gz` is not needed to install. Extract into a fresh directory; its only root is
 `NAVI00001/`. Follow installation and update precautions below; never replace a
 mounted title directory.
 
 To rebuild or relink, begin by downloading the tag source archive from GitHub:
 it is Navi5's complete corresponding source for that release (GPL-3.0-or-later),
 including build, conversion and packaging scripts. The release no longer
-attaches a second copy of the repository.
+attaches a second copy of the repository. The tree's `app/sce_sys/param.json`
+holds the placeholder `contentVersion` `00.000.000`; the release build stamped
+the release's version, so rebuild with `NAVI5_CONTENT_VERSION=<version>` (for
+example `01.000.002`) set. `DISTRIBUTION.md` names the value.
 
-`Navi5-01.000.001-third-party-source.zip` contains what the tag archive does
+`Navi5-<version>-third-party-source.tar.gz` contains what the tag archive does
 not: the 77 pinned third-party source tarballs (FFmpeg, FriBidi, libiconv, SDK
 and the rest of `scripts/source-inputs.json`), `relink.tar` (application objects
 and link inputs for LGPL relinking), the modified FriBidi library and its
 changed source, `manifest.json`, `verification.json` and `SHA256SUMS`. It is not
-another install ZIP. Verify root `SHA256SUMS`, then `source/SHA256SUMS` from
+an install archive. Releases up to v1.0.1 shipped it as a `.zip`. Verify root `SHA256SUMS`, then `source/SHA256SUMS` from
 `source/`. `DISTRIBUTION.md` and `source/manifest.json` name the exact commit;
 the release tag must be that commit.
 
@@ -60,19 +65,20 @@ The tag archive and the export validated during the build have the same files:
 Before publishing, the owner checks the tag against the asset:
 
 ```sh
-python3 -B scripts/verify-tag-source.py Navi5-01.000.001-third-party-source.zip v1.0.1
+python3 -B scripts/verify-tag-source.py Navi5-01.000.002-third-party-source.tar.gz v1.0.2
 ```
 
-It fails unless the tag is the recorded commit and `git archive` of it has the
-digest of the validated export. GitHub wraps the same files in its own
+It fails unless the tag is the recorded commit, the asset was built as that
+tag's version and `git archive` of the commit has the digest of the validated
+export. GitHub wraps the same files in its own
 tar.gz/zip container, so archive bytes differ from that digest by design.
 
 Trusted Forgejo workflows run `scripts/ci-release.sh` against
 current checked-out HEAD. Full validated delivery remains in `build/ci-delivery`;
-`build/ci-release` contains exactly the normal and third-party source ZIPs. Source gate and
+`build/ci-release` contains exactly the install ZIP and the third-party source tar.gz. Source gate and
 independent recipient replay run before packaging. CI logs final asset names,
 sizes and SHA-256 hashes even when `upload_artifacts=false` (default).
-`DISTRIBUTION.md` in new CI third-party source ZIPs maps original mixed-root build ZIP to
+`DISTRIBUTION.md` in new CI third-party source archives maps original mixed-root build ZIP to
 folder-only distributed ZIP; unchanged `validation.json` records original build
 hashes and actual CI revision. Existing published source kits use
 `SOURCE_IDENTITY.md` for their original/distributed mapping.

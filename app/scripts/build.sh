@@ -117,6 +117,11 @@ fi
 
 BUILD="${APP_ROOT}/build"
 PARAM="${APP_ROOT}/sce_sys/param.json"
+# The template's contentVersion is the placeholder 00.000.000; every build stamps the real
+# one into its packaged copy: NAVI5_CONTENT_VERSION (the release tag's version in CI), else
+# the newest release tag in this checkout (scripts/release-version.py describe).
+CONTENT_VERSION="${NAVI5_CONTENT_VERSION:-$(python3 "${NUVIO_ROOT}/scripts/release-version.py" describe)}"
+[[ "${CONTENT_VERSION}" =~ ^[0-9]{2}\.[0-9]{3}\.[0-9]{3}$ ]] || die "contentVersion '${CONTENT_VERSION}' is not NN.NNN.NNN"
 TITLE_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["titleId"])' "${PARAM}")"
 # Only --release is the published Media title. Every other build is the separate
 # DEV title (scripts/identity.py) so it installs beside the real app.
@@ -156,11 +161,11 @@ if [[ -z "${LOG_HOST}" && -n "${PS5_HOST}" ]]; then
             awk '{for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit }}' || true)"
     fi
 fi
-JELLY5_DEFS="-DNAVI5_CA_BUNDLE=\\\"/app0/assets/ca-bundle.pem\\\" -DJELLY5_VERSION=\\\"$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["contentVersion"])' "${PARAM}")\\\""
+JELLY5_DEFS="-DNAVI5_CA_BUNDLE=\\\"/app0/assets/ca-bundle.pem\\\" -DJELLY5_VERSION=\\\"${CONTENT_VERSION}\\\""
 (( AV1_ON )) && JELLY5_DEFS+=" -DJELLY5_AV1=1"
 # On-screen label: v<major>.<minor>.<patch> from contentVersion plus the commit, so
 # it is right before a tag exists and never inherits an older tag's name.
-APP_VERSION="$(python3 -c 'import json,sys;print("v"+".".join(str(int(p)) for p in json.load(open(sys.argv[1]))["contentVersion"].split(".")))' "${PARAM}")"
+APP_VERSION="$(python3 -c 'import sys;print("v"+".".join(str(int(p)) for p in sys.argv[1].split(".")))' "${CONTENT_VERSION}")"
 BUILD_ID="${APP_VERSION}-$(git -C "${NUVIO_ROOT}" describe --always --dirty --exclude='*' 2>/dev/null || echo unknown)"
 JELLY5_DEFS+=" -DNAVI5_BUILD_ID=\\\"${BUILD_ID}\\\""
 if [[ "${NAVI5_DEV_TOOLS:-0}" == 1 ]] && (( ! RELEASE )); then
@@ -340,7 +345,7 @@ fi
 rm -rf -- "${APPDIR}"
 mkdir -p "${APPDIR}/sce_sys" "${APPDIR}/sce_module"
 "${TOOL}" self --sign --in "${BUILD}/eboot.elf" --out "${APPDIR}/eboot.bin" --magic "${FSELF_MAGIC}"
-cp "${PARAM}" "${APPDIR}/sce_sys/param.json"
+python3 "${NUVIO_ROOT}/scripts/release-version.py" stamp "${PARAM}" "${APPDIR}/sce_sys/param.json" "${CONTENT_VERSION}"
 cp "${LIBC_PRX}" "${APPDIR}/sce_module/libc.prx"
 # Public Mozilla roots only; checksum and provenance in assets/CA-BUNDLE.md.
 python3 "${NUVIO_ROOT}/scripts/check-smoke-package.py" --ca-only
@@ -374,7 +379,7 @@ if (( FFPFSC )); then
         "${APPDIR}" "${BUILD}/app/${TITLE_ID}.ffpfsc"
 fi
 if (( RELEASE )); then
-    VER="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["contentVersion"])' "${PARAM}")"
+    VER="${CONTENT_VERSION}"
     rm -f -- "${BUILD}/app/Navi5-${VER}.zip"
     # Same texts beside the app too, readable without unpacking the .ffpfsc.
     rm -rf -- "${BUILD}/app/licenses" && cp -R "${LIC}" "${BUILD}/app/licenses"
