@@ -61,9 +61,11 @@ those on the TV.
 
 - [ ] R The gear at the far right of the header (Right past Search) opens the
   same menu with Cross, and it drops down beneath the gear.
-- [ ] R While a track plays, Options opens a small menu with "Log out"; Circle
-  or Options closes it and playback is untouched.
-- [ ] R Cross, then the confirmation: with a saved API key the text says the
+- [ ] R While a track plays, Options opens a small menu with "About Navi5" and
+  "Log out"; Circle or Options closes it and playback is untouched.
+- [ ] R "About Navi5" shows the version and build (the same as the login screen) and the credit line;
+  Circle returns to the menu without logging out.
+- [ ] R Down to "Log out", Cross, then the confirmation: with a saved API key the text says the
   key stays valid until the `Navi5 (PS5)` player is deleted in Navidrome; with a
   saved password that sentence is absent. Circle goes back.
 - [ ] R Confirm: audio stops at once, the login screen appears with a QR, the

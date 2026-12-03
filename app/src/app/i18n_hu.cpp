@@ -23,6 +23,8 @@ const std::unordered_map<std::string, const char *> &hungarian_table()
         {"Slipp", "Letétel"},
         {"Flytt", "Áthelyezés"},
         {"Fjern", "Eltávolítás"},
+        {"Laget med \u2665 av Will", "Készítette \u2665-vel Will"},
+        {"Om Navi5", "A Navi5 névjegye"},
         {"Logge ut?", "Kijelentkezel?"},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen. API-nøkkelen er fortsatt gyldig på serveren til du sletter spilleren «Navi5 (PS5)» i Navidrome. Navi5 har ikke lenger passordet og kan ikke tilbakekalle den.", "A lejátszás leáll, és a mentett bejelentkezés törlődik a konzolról. Az API-kulcs érvényes marad a szerveren, amíg nem törlöd a „Navi5 (PS5)” lejátszót a Navidrome-ban. A Navi5 már nem ismeri a jelszót, így nem tudja visszavonni."},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen.", "A lejátszás leáll, és a mentett bejelentkezés törlődik a konzolról."},

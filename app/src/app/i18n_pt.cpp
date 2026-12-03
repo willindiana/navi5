@@ -23,6 +23,8 @@ const std::unordered_map<std::string, const char *> &portuguese_table()
         {"Slipp", "Largar"},
         {"Flytt", "Mover"},
         {"Fjern", "Remover"},
+        {"Laget med \u2665 av Will", "Feito com \u2665 por Will"},
+        {"Om Navi5", "Sobre o Navi5"},
         {"Logge ut?", "Terminar sessão?"},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen. API-nøkkelen er fortsatt gyldig på serveren til du sletter spilleren «Navi5 (PS5)» i Navidrome. Navi5 har ikke lenger passordet og kan ikke tilbakekalle den.", "A reprodução para e o início de sessão guardado é apagado da consola. A chave de API continua válida no servidor até eliminar o leitor «Navi5 (PS5)» no Navidrome. O Navi5 já não tem a palavra-passe e não a pode revogar."},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen.", "A reprodução para e o início de sessão guardado é apagado da consola."},

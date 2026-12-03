@@ -102,21 +102,34 @@ int main()
     const uint32_t nav = NUVIO_BTN_DPAD | NUVIO_BTN_CROSS | NUVIO_BTN_CIRCLE | NUVIO_BTN_L1 | NUVIO_BTN_R1;
     for (auto c : {browse, search, player, queue}) assert(ui_route_pad(nav, c).rest == nav);
 
-    // --- Options menu: Log out needs two Cross presses; anything else backs out. ---
+    // --- Options menu: About first; Log out is the second row and needs a confirming Cross. ---
     using Menu = ui::OptionsMenu;
     Menu m;
     assert(!m.open() && m.input(NUVIO_BTN_CROSS) == Menu::Action::None && !m.open());
     m.show();
-    assert(m.open() && m.state == Menu::State::Menu);
-    assert(m.input(0) == Menu::Action::None && m.input(NUVIO_BTN_UP | NUVIO_BTN_DOWN) == Menu::Action::None);
+    assert(m.open() && m.state == Menu::State::Menu && m.row == Menu::RowAbout);
+    assert(m.input(0) == Menu::Action::None && m.input(NUVIO_BTN_UP | NUVIO_BTN_DOWN) == Menu::Action::None && m.row == Menu::RowAbout);
+    assert(m.input(NUVIO_BTN_UP) == Menu::Action::None && m.row == Menu::RowAbout); // Clamped.
+    // About opens and closes with Cross or Circle, back to the menu; it never logs out.
+    assert(m.input(NUVIO_BTN_CROSS) == Menu::Action::None && m.state == Menu::State::About);
+    assert(m.input(NUVIO_BTN_DOWN) == Menu::Action::None && m.state == Menu::State::About && m.row == Menu::RowAbout);
+    assert(m.input(NUVIO_BTN_CROSS) == Menu::Action::None && m.state == Menu::State::Menu);
+    m.input(NUVIO_BTN_CROSS);
+    assert(m.input(NUVIO_BTN_CIRCLE) == Menu::Action::None && m.state == Menu::State::Menu);
+    // Log out: Down, Cross, then Cross again.
+    assert(m.input(NUVIO_BTN_DOWN) == Menu::Action::None && m.row == Menu::RowLogout);
+    assert(m.input(NUVIO_BTN_DOWN) == Menu::Action::None && m.row == Menu::RowLogout); // Clamped.
     assert(m.input(NUVIO_BTN_CROSS) == Menu::Action::None && m.state == Menu::State::Confirm);
     assert(m.input(NUVIO_BTN_CIRCLE) == Menu::Action::None && m.state == Menu::State::Menu);
     assert(m.input(NUVIO_BTN_CIRCLE) == Menu::Action::None && !m.open());
-    m.show(); m.input(NUVIO_BTN_CROSS);
+    m.show(); assert(m.row == Menu::RowAbout); // Reopening starts on About.
+    m.input(NUVIO_BTN_DOWN); m.input(NUVIO_BTN_CROSS);
     assert(m.input(NUVIO_BTN_CROSS | NUVIO_BTN_CIRCLE) == Menu::Action::None && m.state == Menu::State::Menu); // Cancel wins.
     m.input(NUVIO_BTN_CROSS);
     assert(m.input(NUVIO_BTN_OPTIONS | NUVIO_BTN_CROSS) == Menu::Action::None && !m.open()); // Options closes.
     m.show(); m.input(NUVIO_BTN_CROSS);
+    assert(m.input(NUVIO_BTN_OPTIONS) == Menu::Action::None && !m.open()); // Options closes About too.
+    m.show(); m.input(NUVIO_BTN_DOWN); m.input(NUVIO_BTN_CROSS);
     assert(m.input(NUVIO_BTN_CROSS) == Menu::Action::Logout && !m.open());
     assert(m.input(NUVIO_BTN_CROSS) == Menu::Action::None); // Exactly once.
 

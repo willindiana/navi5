@@ -23,6 +23,8 @@ const std::unordered_map<std::string, const char *> &russian_table()
         {"Slipp", "Отпустить"},
         {"Flytt", "Переместить"},
         {"Fjern", "Убрать"},
+        {"Laget med \u2665 av Will", "Сделано с \u2665 — Will"},
+        {"Om Navi5", "О Navi5"},
         {"Logge ut?", "Выйти?"},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen. API-nøkkelen er fortsatt gyldig på serveren til du sletter spilleren «Navi5 (PS5)» i Navidrome. Navi5 har ikke lenger passordet og kan ikke tilbakekalle den.", "Воспроизведение остановится, а сохранённый вход будет удалён с консоли. Ключ API остаётся действительным на сервере, пока вы не удалите плеер «Navi5 (PS5)» в Navidrome. У Navi5 больше нет пароля, и отозвать ключ он не может."},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen.", "Воспроизведение остановится, а сохранённый вход будет удалён с консоли."},

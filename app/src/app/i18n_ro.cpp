@@ -23,6 +23,8 @@ const std::unordered_map<std::string, const char *> &romanian_table()
         {"Slipp", "Plasează"},
         {"Flytt", "Mută"},
         {"Fjern", "Elimină"},
+        {"Laget med \u2665 av Will", "Creat cu \u2665 de Will"},
+        {"Om Navi5", "Despre Navi5"},
         {"Logge ut?", "Te deconectezi?"},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen. API-nøkkelen er fortsatt gyldig på serveren til du sletter spilleren «Navi5 (PS5)» i Navidrome. Navi5 har ikke lenger passordet og kan ikke tilbakekalle den.", "Redarea se oprește, iar autentificarea salvată este ștearsă de pe consolă. Cheia API rămâne validă pe server până când ștergi playerul „Navi5 (PS5)” din Navidrome. Navi5 nu mai are parola și nu o poate revoca."},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen.", "Redarea se oprește, iar autentificarea salvată este ștearsă de pe consolă."},
