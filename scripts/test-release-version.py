@@ -27,14 +27,16 @@ for bad in ("1.0.0", "01.00.000", "", None):
     raises(lambda: rv.parse(bad))
 raises(lambda: rv.content_version((1, 1000, 0)), "does not fit")
 
-# The template holds the placeholder; builds stamp the real version into their copy.
+# param.json holds the real version; stamp only rewrites the value.
 template = (rv.ROOT / "app/sce_sys/param.json").read_text()
-assert json.loads(template)["contentVersion"] == rv.PLACEHOLDER
-stamped = rv.stamp(template, "01.000.002")
-assert json.loads(stamped)["contentVersion"] == "01.000.002"
-assert stamped.replace("01.000.002", rv.PLACEHOLDER) == template   # only the value changes
+current = json.loads(template)["contentVersion"]
+assert rv.parse(current) and rv.describe() == current == rv.source_version(template)
+stamped = rv.stamp(template, "09.000.002")
+assert json.loads(stamped)["contentVersion"] == "09.000.002"
+assert stamped.replace("09.000.002", current) == template   # only the value changes
 raises(lambda: rv.stamp(template, "1.0.2"))
 raises(lambda: rv.stamp("{}", "01.000.002"), "exactly one")
+raises(lambda: rv.source_version('{"contentVersion": "00.0.0"}'))
 
 NOTES = "Play Next now works from the **search results**. See [saved login](docs/SAVED_LOGIN.md).\n"
 
@@ -68,6 +70,7 @@ assert "headings" in rv.check_pr(["release:patch"], body("Fixed.\n### Limits\nNo
 
 # Plan: the merged PR's label decides the tag; the notes become the tag message.
 SHA = "a" * 40
+SRC = "01.000.002"   # the version a patch after v1.0.1 needs
 v101 = released | {(1, 0, 0), (1, 0, 1)}
 
 
@@ -77,17 +80,29 @@ def pr(label, notes=NOTES, sha=SHA, merged=True):
 
 
 for label, tag in (("release:patch", "v1.0.2"), ("release:minor", "v1.1.0"), ("release:major", "v2.0.0")):
-    got, message = rv.plan(pr(label), SHA, v101, [], True)
+    got, message = rv.plan(pr(label), SHA, v101, [], True, rv.content_version(rv.numbers(tag)))
     assert got == tag and message == f"Navi5 {tag}\n\n{NOTES.strip()}\n", message
-assert rv.plan(pr("release:patch"), SHA, released, [], True)[0] == "v0.8.1"
-assert rv.plan(pr("release:patch"), SHA, set(), [], True)[0] == "v0.0.1"
-assert rv.plan(pr("release:skip", "N/A"), SHA, v101, [], True) is None
-assert rv.plan(pr("release:patch"), SHA, v101, ["v1.0.1"], True) is None   # rerun on a tagged commit
-raises(lambda: rv.plan(pr("release:patch", ""), SHA, v101, [], True), "needs viewer-facing")
-raises(lambda: rv.plan(pr("release:patch", sha="b" * 40), SHA, v101, [], True), "not merged as")
-raises(lambda: rv.plan(pr("release:patch", merged=False), SHA, v101, [], True), "not merged as")
-raises(lambda: rv.plan({**pr("release:patch"), "labels": []}, SHA, v101, [], True), "exactly one")
-raises(lambda: rv.plan(pr("release:patch"), SHA, v101, [], False), "older merge")
+assert rv.plan(pr("release:patch"), SHA, released, [], True, "00.008.001")[0] == "v0.8.1"
+assert rv.plan(pr("release:patch"), SHA, set(), [], True, "00.000.001")[0] == "v0.0.1"
+assert rv.plan(pr("release:skip", "N/A"), SHA, v101, [], True, SRC) is None
+assert rv.plan(pr("release:patch"), SHA, v101, ["v1.0.1"], True, SRC) is None   # rerun on a tagged commit
+raises(lambda: rv.plan(pr("release:patch", ""), SHA, v101, [], True, SRC), "needs viewer-facing")
+raises(lambda: rv.plan(pr("release:patch", sha="b" * 40), SHA, v101, [], True, SRC), "not merged as")
+raises(lambda: rv.plan(pr("release:patch", merged=False), SHA, v101, [], True, SRC), "not merged as")
+raises(lambda: rv.plan({**pr("release:patch"), "labels": []}, SHA, v101, [], True, SRC), "exactly one")
+raises(lambda: rv.plan(pr("release:patch"), SHA, v101, [], False, SRC), "older merge")
+# The merge's param.json must already hold the version it releases.
+raises(lambda: rv.plan(pr("release:patch"), SHA, v101, [], True, "01.000.001"), "needs 01.000.002")
+raises(lambda: rv.plan(pr("release:minor"), SHA, v101, [], True, "01.000.002"), "needs 01.001.000")
+assert rv.plan(pr("release:skip", "N/A"), SHA, v101, [], True, "07.000.000") is None   # skip tags nothing
+
+# PR trees: a release label needs the bumped version, release:skip the last release's.
+assert rv.expected(v101, "release:patch") == "01.000.002" and rv.expected(v101, "release:skip") == "01.000.001"
+assert rv.expected(v101, "release:major") == "02.000.000" and rv.expected(set(), "release:minor") == "00.001.000"
+assert rv.check_source("release:patch", v101, "01.000.002") == []
+assert rv.check_source("release:skip", v101, "01.000.001") == []
+assert "bump release:patch" in rv.check_source("release:patch", v101, "01.000.001")[0]
+assert "keep the last release" in rv.check_source("release:skip", v101, "01.000.002")[0]
 
 # Tag message -> release body; the tag must be annotated, name its commit and carry notes.
 raw = f"object {SHA}\ntype commit\ntag v1.0.2\ntagger x <x@example.invalid> 0 +0000\n\nNavi5 v1.0.2\n\n{NOTES}"
@@ -112,15 +127,14 @@ assert pinned == ("[a](https://github.com/owner/navi5/blob/v1.0.0/docs/SAVED_LOG
 raises(lambda: rv.pin_links("[x](../../../etc/passwd)", "v1.0.0", "o/r", "docs/releases/v1.0.0.md"), "leaves")
 raises(lambda: rv.pin_links("[x](../etc)", "v1.0.0", "o/r", "README.md"), "leaves")
 
-# Mirrored tags: final vX.Y.Z, newest, on master, containing the previous release.
-assert rv.check_tag("v1.0.2", v101, True, True) == []
-assert rv.check_tag("v1.0.0", released, True, True) == []
-assert "not above" in rv.check_tag("v1.0.1", v101, True, True)[0]
-assert "not a final" in rv.check_tag("v1.1.0-beta.1", v101, True, True)[0]
-assert "not a final" in rv.check_tag("v01.0.2", v101, True, True)[0]
-assert "not point at a commit on master" in rv.check_tag("v1.0.2", v101, False, True)[0]
-assert "previous release" in rv.check_tag("v1.0.2", v101, True, False)[0]
-# describe: this checkout's newest reachable release, or the placeholder.
-assert rv.parse(rv.describe())
-assert rv.describe("0" * 40) == rv.PLACEHOLDER   # not a commit: as without Git
+# Mirrored tags: final vX.Y.Z, newest, on master, containing the previous release, with its version in param.json.
+TAGSRC = {"v1.0.2": "01.000.002", "v1.0.0": "01.000.000", "v1.0.1": "01.000.001"}
+assert rv.check_tag("v1.0.2", v101, True, True, TAGSRC.get("v1.0.2", "00.000.000")) == []
+assert rv.check_tag("v1.0.0", released, True, True, TAGSRC.get("v1.0.0", "00.000.000")) == []
+assert "not above" in rv.check_tag("v1.0.1", v101, True, True, TAGSRC.get("v1.0.1", "00.000.000"))[0]
+assert "not a final" in rv.check_tag("v1.1.0-beta.1", v101, True, True, TAGSRC.get("v1.1.0-beta.1", "00.000.000"))[0]
+assert "not a final" in rv.check_tag("v01.0.2", v101, True, True, TAGSRC.get("v01.0.2", "00.000.000"))[0]
+assert "not point at a commit on master" in rv.check_tag("v1.0.2", v101, False, True, TAGSRC.get("v1.0.2", "00.000.000"))[0]
+assert "previous release" in rv.check_tag("v1.0.2", v101, True, False, TAGSRC.get("v1.0.2", "00.000.000"))[0]
+assert "has contentVersion 01.000.001, not 01.000.002" in rv.check_tag("v1.0.2", v101, True, True, "01.000.001")[0]
 print("release version ok")

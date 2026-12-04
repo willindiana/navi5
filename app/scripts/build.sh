@@ -117,11 +117,11 @@ fi
 
 BUILD="${APP_ROOT}/build"
 PARAM="${APP_ROOT}/sce_sys/param.json"
-# The template's contentVersion is the placeholder 00.000.000; every build stamps the real
-# one into its packaged copy: NAVI5_CONTENT_VERSION (the release tag's version in CI), else
-# the newest release tag in this checkout (scripts/release-version.py describe).
-CONTENT_VERSION="${NAVI5_CONTENT_VERSION:-$(python3 "${NUVIO_ROOT}/scripts/release-version.py" describe)}"
-[[ "${CONTENT_VERSION}" =~ ^[0-9]{2}\.[0-9]{3}\.[0-9]{3}$ ]] || die "contentVersion '${CONTENT_VERSION}' is not NN.NNN.NNN"
+# param.json holds the release's real contentVersion (scripts/release-version.py). CI passes
+# the tag's version as NAVI5_CONTENT_VERSION; it must match the source, never override it.
+CONTENT_VERSION="$(python3 "${NUVIO_ROOT}/scripts/release-version.py" describe)" || die "unreadable contentVersion in ${PARAM}"
+[[ -z "${NAVI5_CONTENT_VERSION:-}" || "${NAVI5_CONTENT_VERSION}" == "${CONTENT_VERSION}" ]] \
+    || die "NAVI5_CONTENT_VERSION ${NAVI5_CONTENT_VERSION} does not match ${PARAM} (${CONTENT_VERSION})"
 TITLE_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["titleId"])' "${PARAM}")"
 # Only --release is the published Media title. Every other build is the separate
 # DEV title (scripts/identity.py) so it installs beside the real app.

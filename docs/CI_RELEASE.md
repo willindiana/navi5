@@ -24,7 +24,8 @@ branches open PRs there; its runner never executes code from outside contributor
     `release:minor`, `release:patch`, `release:skip`. For the first three the
     PR's `## Release notes` section must hold viewer-facing notes (at most 200
     words, no lines starting with `#`, links relative to the repository root);
-    `release:skip` may write `N/A`. No version bump or notes file is needed.
+    `release:skip` may write `N/A`. No notes file is needed; the version bump is
+    one command (see Versions).
 
 `host-tests.yml` and `release-build.yml` do not run again on the merge: `master`
 takes only PRs that are up to date with it, so the merge commit is the tree its PR
@@ -32,13 +33,19 @@ already checked. Both can still be run by hand on `master` (workflow dispatch).
 
 ## Versions
 
-Tags are the only version source. `app/sce_sys/param.json` holds the
-placeholder `contentVersion` `00.000.000`; `app/scripts/build.sh` stamps the real
-`NN.NNN.NNN` into the packaged copy: `NAVI5_CONTENT_VERSION` when set (the
-release workflow passes the tag's version), otherwise the newest release tag in
-the checkout (`scripts/release-version.py describe`), so DEV and validation
-builds show the last release plus their commit. The source tree and therefore
-the tag archive stay unchanged by the build.
+`app/sce_sys/param.json` holds the real `contentVersion` (`NN.NNN.NNN`), so a
+release tag's source, its build, its install ZIP and the store catalog (which
+reads `param.json` at the tag) all carry the same number. A PR labelled
+`release:major`/`minor`/`patch` sets it to the last release bumped by its label:
+
+    python3 scripts/release-version.py bump release:patch
+
+and commits that change; a `release:skip` PR keeps the last release's version.
+The `release-label` PR check, the tag job and the GitHub `plan` job each refuse a
+tree whose `contentVersion` is not the version its label releases. If another
+release merges first, update the PR from `master` and run `bump` again.
+`app/scripts/build.sh` uses `param.json` as is; the release workflow's
+`NAVI5_CONTENT_VERSION` (the tag's version) must equal it.
 
 ## CI image
 
@@ -161,9 +168,9 @@ submissions are separate, owner-approved catalog PRs.
 the same kit gives the same bytes), with matching build/source identity and
 checksums. Navi5's own source is the release tag's automatic source archive; the
 third-party asset records the commit that tag must be and the version the build
-stamped (its `validation.json` `version` must be the tag), which
-`scripts/verify-tag-source.py` checks before publishing. The tag archive plus
-`NAVI5_CONTENT_VERSION` reproduces the build inputs. See
+used (its `validation.json` `version` must be the tag), which
+`scripts/verify-tag-source.py` checks before publishing. The tag archive alone
+reproduces the build inputs, version included. See
 [RECIPIENT_RELINK.md](RECIPIENT_RELINK.md), [source identity](SOURCE.md) and
 [build](DEVELOPMENT.md).
 
