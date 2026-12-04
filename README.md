@@ -1,8 +1,23 @@
-# Navi5
+<div align="center">
 
 <img src="app/sce_sys/icon0.png" alt="Navi5 provisional sage-glass note-N icon" width="128" height="128">
 
-Navidrome/OpenSubsonic music client for use with a jailbroken PlayStation 5.
+# Navi5
+
+**Navidrome/OpenSubsonic music client for use with a jailbroken PlayStation 5.**
+
+[<img src="https://prosperostore.net/press/badge-dark.png" alt="Get it on ProsperoStore" height="56">](https://prosperostore.net/app/NAVI00001/)
+&nbsp;
+[<img src="https://recompstore.com/assets/press/badge-dark.svg" alt="Get it on RecompStore" height="56">](https://recompstore.com/game/NAVI00001)
+
+[![Latest release](https://img.shields.io/github/v/release/willindiana/navi5?label=release&color=5b8c6f)](https://github.com/willindiana/navi5/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/willindiana/navi5/total?color=5b8c6f)](https://github.com/willindiana/navi5/releases)
+[![Platform: PS5](https://img.shields.io/badge/platform-PS5-003791)](#getting-started)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
+
+<img src="docs/media/navi5/player.png" alt="Navi5 fullscreen player with artwork, playback controls and progress bar" width="800">
+
+</div>
 
 ## Features
 
@@ -36,17 +51,9 @@ moves it and Cross drops it; Square removes it. The current track stays put.
 
 ## Screenshots
 
-### Fullscreen player
-
-![Navi5 fullscreen player with artwork, playback controls and progress bar](docs/media/navi5/player.png)
-
-### Artists
-
-![Navi5 artist grid with selected card and compact playback bar](docs/media/navi5/artists.png)
-
-### Playlist
-
-![Navi5 playlist detail with artwork, track list and playback actions](docs/media/navi5/playlist.png)
+| Artists | Playlist |
+| --- | --- |
+| <img src="docs/media/navi5/artists.png" alt="Navi5 artist grid with selected card and compact playback bar" width="420"> | <img src="docs/media/navi5/playlist.png" alt="Navi5 playlist detail with artwork, track list and playback actions" width="420"> |
 
 ## Roadmap
 
@@ -60,6 +67,10 @@ Ideas; scope may change:
 
 Navi5 needs a jailbroken PS5, a compatible native-homebrew loader such as
 ShadowMountPlus, and a reachable Navidrome/OpenSubsonic server. A stock PS5 cannot run it.
+
+Install Navi5 from [ProsperoStore](https://prosperostore.net/app/NAVI00001/) or
+[RecompStore](https://recompstore.com/game/NAVI00001) on the console, or download the
+install ZIP from [Releases](https://github.com/willindiana/navi5/releases/latest).
 
 For source builds, tests and private development setup, see
 [Development](docs/DEVELOPMENT.md).
