@@ -34,6 +34,16 @@ jobs:
     steps:
       - uses: https://github.com/actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0, Node 24
         with:
+          fetch-depth: 0
           persist-credentials: false
+      # This job always runs, so its required check always reports. Documentation-only
+      # PRs skip the suite itself (same path rules as the RELEASE build).
+      - id: paths
+        name: Does this change need the host checks?
+        run: python3 -B scripts/release-build-paths.py
       - name: Offline host checks
+        if: steps.paths.outputs.build == 'true'
         run: bash scripts/ci-host-tests.sh
+      - name: Documentation only, host checks skipped
+        if: steps.paths.outputs.build != 'true'
+        run: echo "Documentation-only change; the host suite does not apply."
