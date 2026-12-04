@@ -57,6 +57,9 @@ print_env() {
 }
 
 if [[ "${1:-}" == "--env" ]]; then print_env; exit 0; fi
+if [[ " $* " == *" --stamp "* && " $* " == *" --no-av1 "* ]]; then
+    echo "--stamp needs the complete toolchain (no --no-av1)" >&2; exit 2
+fi
 
 # The CI image bakes this toolchain from pinned inputs (ci/Dockerfile) and names
 # it in NAVI5_BAKED_TOOLCHAIN. Use it only when it was built from exactly this
@@ -85,6 +88,20 @@ if [[ -n "${NAVI5_BAKED_TOOLCHAIN:-}" ]]; then
     echo "==> using baked toolchain ${baked} (inputs ${want:0:16})"
     echo "    eval \"\$(scripts/setup-toolchain.sh --env)\""
     exit 0
+fi
+
+# A toolchain/ restored from the release workflow's cache (.github/workflows/release.yml)
+# records the inputs it was built from in toolchain/.navi5-inputs (written by --stamp).
+# Use it only when they are this checkout's; a mismatch fails, it is never patched up in
+# place. The steps below still check every part and re-verify the pinned downloads.
+STAMP="${TC}/.navi5-inputs"
+if [[ -e "${STAMP}" || -L "${STAMP}" ]]; then
+    [[ -f "${STAMP}" && ! -L "${STAMP}" && ! -L "${TC}" ]] || { echo "toolchain/: bad input stamp" >&2; exit 1; }
+    want="$(bash "${ROOT}/scripts/ci-inputs.sh" --hash)"
+    have="$(cat "${STAMP}")"
+    [[ "${have}" == "${want}" ]] ||
+        { echo "toolchain/ was built from inputs ${have:0:16}, this checkout needs ${want:0:16}: remove toolchain/ and set up again" >&2; exit 1; }
+    echo "==> toolchain/ built from this checkout's inputs (${want:0:16}); checking it"
 fi
 
 source "$ROOT/scripts/download.sh"
@@ -155,6 +172,12 @@ fi
 # --no-av1 skips it (then build with JELLY5_AV1=0).
 if [[ " $* " != *" --no-av1 "* ]]; then
     "${ROOT}/scripts/build-av1.sh"   # (checks its own host tools: nasm, meson, ninja, pkg-config)
+fi
+
+# --stamp (CI cache only): record the inputs of this complete toolchain, AV1 included.
+if [[ " $* " == *" --stamp "* ]]; then
+    bash "${ROOT}/scripts/ci-inputs.sh" --hash > "${STAMP}"
+    echo "==> stamped toolchain/ with inputs $(cut -c1-16 "${STAMP}")"
 fi
 
 echo "==> toolchain ready at ${SDK}"

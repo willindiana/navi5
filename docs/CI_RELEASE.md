@@ -10,7 +10,13 @@ branches open PRs there; its runner never executes code from outside contributor
 
 - `host-tests.yml`: the offline suites (`scripts/ci-host-tests.sh`).
 - `release-build.yml`: the full `scripts/ci-release.sh` RELEASE build with the
-  source delivery gate, on every PR and every push to `master`.
+  source delivery gate. Documentation-only PRs (Markdown under `docs/`,
+  `docs/media/`, `README.md`, `AGENTS.md`, `CLAUDE.md`, the PR template; both
+  sides of a rename count) skip the build itself: `scripts/release-build-paths.py`
+  decides inside the `build` job, which then runs only
+  `scripts/ci-release.sh --checks-only` (its offline tests and the source gate's
+  builder-root scan of the repository export). The job always runs, so its required
+  check always reports; anything else, a failed diff or a manual run builds.
 - `pr-checks.yml`, skipped while the title starts with `WIP:`:
   - **PS5 test note**: app-behavior changes need a console test with
     `Result: pass` (see [AGENTS.md](../AGENTS.md)).
@@ -19,6 +25,10 @@ branches open PRs there; its runner never executes code from outside contributor
     PR's `## Release notes` section must hold viewer-facing notes (at most 200
     words, no lines starting with `#`, links relative to the repository root);
     `release:skip` may write `N/A`. No version bump or notes file is needed.
+
+`host-tests.yml` and `release-build.yml` do not run again on the merge: `master`
+takes only PRs that are up to date with it, so the merge commit is the tree its PR
+already checked. Both can still be run by hand on `master` (workflow dispatch).
 
 ## Versions
 
@@ -37,7 +47,9 @@ runner's default job image plus the build and test packages). Its tag is a hash
 of `ci/` plus the toolchain inputs named in `ci/toolchain-inputs`
 (`scripts/ci-inputs.sh`). A short `image` job (`scripts/ci-image.sh`) reuses the
 published tag from the Forgejo container registry, or builds and pushes it when an
-input changed, from a staging context holding only those files. It logs in with
+input changed, from a staging context holding only those files. The PR that changes
+an input pushes the new tag; the merge has the same inputs, so nothing on `master`
+needs to build it. It logs in with
 `PACKAGES_TOKEN`, the owner's shared package read/write secret and the only stored
 secret any workflow uses; the heavy jobs pull the image with the same token. Add a
 dependency in `ci/Dockerfile`, never as an install step in a workflow.
@@ -77,6 +89,8 @@ A new script the bake runs goes into `ci/toolchain-inputs`;
      only `.zip`: store update bots pick the release's single `.zip` asset, and
      catalogs match `Navi5-NN.NNN.NNN.zip`. Both are kept as the run artifact
      `Navi5-vX.Y.Z` for 30 days; their SHA-256 sums are in the run summary.
+     Before the build it restores the PS5 toolchain from the Actions cache (below);
+     on a miss it builds it from scratch as before.
    - **publish** waits for approval of the protected `release` environment. This
      is the hardware gate: download the run artifact, install
      `Navi5-<contentVersion>.zip` as `NAVI00001` (`scripts/deploy.py --prod`, after
@@ -92,6 +106,23 @@ A new script the bake runs goes into `ci/toolchain-inputs`;
    - **verify**: the published assets must hash to the tested artifact. A store
      catalog check runs for information; "pending" is normal until the catalog
      PR is merged.
+
+### Toolchain cache (GitHub)
+
+`release.yml` restores `toolchain/` (payload SDK with the pacbrew sysroot, host
+zlib, the AV1 prefix and the pinned source archives) from the Actions cache under
+`scripts/toolchain-cache-key.sh`: the same input hash that tags the Forgejo CI image,
+plus the runner OS and image and the host LLVM version. It only restores, never
+saves, and uses no partial-key fallback. A tag run can restore only caches of its own
+tag or of the default branch, so `toolchain-cache.yml` keeps the entry on `master`:
+on each mirrored push it looks the key up and builds and saves the toolchain only on
+a miss (`setup-toolchain.sh --stamp` records the inputs); twice a week it restores
+the entry so GitHub does not evict it after seven days without access. It builds
+nothing else and needs no secrets. The restored toolchain is used only when its
+stamp matches the checkout (`setup-toolchain.sh` fails otherwise), every part is
+checked as in a fresh setup, and `ci-release.sh` re-verifies every source pin and
+still rebuilds the release FFmpeg and modified FriBidi. A release whose toolchain
+inputs changed in the same merge misses the cache once and builds from scratch.
 
 If the PS5 test fails, reject the deployment. The tag stays without a release,
 and the fix ships as the next patch version. Tags, releases and assets are never

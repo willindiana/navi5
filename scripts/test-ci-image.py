@@ -125,4 +125,32 @@ with tempfile.TemporaryDirectory() as directory:
     fails('toolchain/ links elsewhere')
     # --env stays a pure printer, baked or not.
     assert 'PS5_PAYLOAD_SDK=' in run(*setup, '--env', cwd=root, env=env).stdout
-print('CI image inputs, staged build context and baked toolchain stamp checks passed')
+
+    # A toolchain/ restored from the release workflow's cache: its stamp must match too.
+    link.unlink()
+    del env['NAVI5_BAKED_TOOLCHAIN']
+    link.mkdir()
+    restored = link / '.navi5-inputs'
+    restored.write_text('0' * 64 + '\n')
+    fails('toolchain/ was built from inputs 0000000000000000, this checkout needs ' + digest[:16])
+    restored.unlink()
+    restored.symlink_to(stamp)
+    fails('toolchain/: bad input stamp')
+    restored.unlink()
+    restored.write_text(digest + '\n')
+    # Matching: accepted, then the usual part checks and pinned fetches run (the fake curl stops them).
+    result = run(*setup, cwd=root, env=env, check=False)
+    assert "toolchain/ built from this checkout's inputs (" + digest[:16] + ')' in result.stdout, (result.stdout, result.stderr)
+    assert 'was built from inputs' not in result.stderr
+    shutil.rmtree(link)
+    # No stamp (local development): set up as before, no stamp check.
+    link.mkdir()
+    result = run(*setup, cwd=root, env=env, check=False)
+    assert 'checking it' not in result.stdout and 'stamp' not in result.stderr, (result.stdout, result.stderr)
+    # --stamp is refused for an incomplete (--no-av1) toolchain before anything is set up.
+    shutil.rmtree(link)
+    link.mkdir()
+    result = run(*setup, '--stamp', '--no-av1', cwd=root, env=env, check=False)
+    assert result.returncode == 2 and '--stamp needs the complete toolchain' in result.stderr
+    assert not (link / '.navi5-inputs').exists() and not (link / 'dl').exists()
+print('CI image inputs, staged build context and baked and restored toolchain stamp checks passed')

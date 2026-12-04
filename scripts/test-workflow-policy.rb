@@ -23,6 +23,7 @@ store = load_workflow.call('.github/workflows/store-verify.yml')
   end
 end
 raise 'Forgejo PR check missing' unless build.fetch('on', build[true]).key?('pull_request')
+raise 'merge repeats the PR build' if build.fetch('on', build[true]).key?('push')
 raise 'store not manual-only' unless store.fetch('on', store[true]).keys == ['workflow_dispatch']
 raise 'write permission' unless store.fetch('permissions') == {'contents' => 'read'}
 raise 'Forgejo ignores permissions' if build.key?('permissions')
