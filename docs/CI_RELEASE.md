@@ -8,7 +8,9 @@ branches open PRs there; its runner never executes code from outside contributor
 
 ## Every pull request (Forgejo)
 
-- `host-tests.yml`: the offline suites (`scripts/ci-host-tests.sh`).
+- `host-tests.yml`: the offline suites (`scripts/ci-host-tests.sh`). Documentation-only
+  PRs (the same path rules as below) skip the suite inside the `host` job, which
+  always runs so its required check reports.
 - `release-build.yml`: the full `scripts/ci-release.sh` RELEASE build with the
   source delivery gate. Documentation-only PRs (Markdown under `docs/`,
   `docs/media/`, `README.md`, `AGENTS.md`, `CLAUDE.md`, the PR template; both

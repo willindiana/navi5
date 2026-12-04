@@ -62,6 +62,14 @@ require(re.search(r"if: steps\.paths\.outputs\.build == 'true'\n(?:.*\n){1,3}?\s
 require(re.search(r"if: steps\.paths\.outputs\.build != 'true'\n\s+run: bash scripts/ci-release\.sh --checks-only\n", build_job),
         "release-build.yml: a skipped build must still run the offline checks")
 require(build_job.count("steps.paths.outputs.build") >= 3, "release-build.yml: artifact upload must follow the path decision")
+# The host checks follow the same path decision: the suite runs unless the PR is documentation only.
+hosts = (ROOT / HOSTS[0] / "host-tests.yml").read_text()
+require(not re.search(r"^\s+paths(-ignore)?:", hosts, re.M), "host-tests.yml: path filters would leave required checks pending")
+host_job = hosts.split("\n  host:\n", 1)[-1]
+require("run: python3 -B scripts/release-build-paths.py" in host_job and "id: paths" in host_job,
+        "host-tests.yml: host job must decide with scripts/release-build-paths.py")
+require(re.search(r"if: steps\.paths\.outputs\.build == 'true'\n\s+run: bash scripts/ci-host-tests\.sh\n", host_job),
+        "host-tests.yml: the host suite must run exactly when the path decision says so")
 release = (ROOT / HOSTS[1] / "release.yml").read_text()
 jobs = {m.group(1): m.group(2) for m in re.finditer(r"^  ([\w-]+):\n((?:    .*\n|\n)+)", release.split("\njobs:\n", 1)[1], re.M)}
 require(re.search(r"^on:\n  push:\n    tags: \['v\*'\]\n(?!  )", release, re.M), "release.yml: must run only on pushed v* tags")
