@@ -3,10 +3,11 @@
 """Offline and read-only; uses only the local Git repository (with tags) and the files named.
 
     release-version.py check-pr                         (PR from GITHUB_EVENT_PATH; PR_LABELS, PR_BODY override)
+    release-version.py bump LABEL                       (write the version LABEL releases into param.json)
     release-version.py plan HEAD_SHA PR_JSON PAYLOAD    (Forgejo, on master: tag this merge? writes the tag API payload)
     release-version.py check-tag TAG SHA BRANCH         (GitHub, on a tag: is it a valid new release?)
     release-version.py notes TAG REPO TAG_OBJECT OUT    (release body from the annotated tag's message)
-    release-version.py describe [REV]                   (contentVersion of the newest release tag in REV)
+    release-version.py describe                         (contentVersion in this checkout's param.json)
     release-version.py stamp SRC DST CONTENT_VERSION    (copy param.json with contentVersion set)
 
 Every PR to master carries exactly one release label and a "## Release notes" section:
@@ -14,8 +15,10 @@ Every PR to master carries exactly one release label and a "## Release notes" se
       version bumped accordingly; the notes (viewer-facing, at most 200 words) are required
       and become the annotated tag's message, which the GitHub release uses as its body;
   release:skip -> nothing is tagged; the notes may be empty or N/A.
-Versions come from tags only: app/sce_sys/param.json holds the placeholder 00.000.000 and
-every build stamps the real contentVersion (NN.NNN.NNN) into its packaged copy.
+app/sce_sys/param.json holds the real contentVersion (NN.NNN.NNN): a release PR sets it to
+the last release bumped by its label (run `bump`), every other PR keeps the last release's.
+check-pr, plan and check-tag refuse a tree whose contentVersion is not that version, so a
+release tag's source, its build and its install ZIP always carry the same number.
 plan and check-tag write their results to GITHUB_OUTPUT when set."""
 import json
 import os
@@ -26,7 +29,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-PLACEHOLDER = "00.000.000"
+PARAM = "app/sce_sys/param.json"
 LABELS = ("release:major", "release:minor", "release:patch", "release:skip")
 TAG = re.compile(r"^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?$")
 FINAL = re.compile(r"^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
@@ -70,6 +73,29 @@ def bump(last, label):
             "release:patch": (major, minor, patch + 1)}[label]
 
 
+def expected(released_versions, label):
+    """contentVersion a tree with this label must hold: the last release, bumped unless release:skip."""
+    last = max(released_versions, default=(0, 0, 0))
+    return content_version(last if label == "release:skip" else bump(last, label))
+
+
+def source_version(text):
+    """contentVersion of a param.json text."""
+    value = json.loads(text).get("contentVersion")
+    parse(value)
+    return value
+
+
+def check_source(label, released_versions, source):
+    """Errors when the tree's contentVersion is not what its label releases."""
+    want = expected(released_versions, label)
+    if source == want:
+        return []
+    action = ("keep the last release's version" if label == "release:skip"
+              else f"run: python3 scripts/release-version.py bump {label}")
+    return [f"{PARAM} has contentVersion {source}, {label} needs {want} ({action})"]
+
+
 def notes_section(body):
     """Text of the "## Release notes" section, without HTML comments; None if absent."""
     text = re.sub(r"<!--.*?-->", "", (body or "").replace("\r\n", "\n"), flags=re.S)
@@ -98,7 +124,7 @@ def check_pr(labels, body):
     return errors
 
 
-def plan(pr, head, released_versions, tags_at_head, newest_reachable):
+def plan(pr, head, released_versions, tags_at_head, newest_reachable, source):
     """Return (tag, message) for a merge that releases, None when nothing is tagged."""
     if tags_at_head:
         return None
@@ -115,7 +141,8 @@ def plan(pr, head, released_versions, tags_at_head, newest_reachable):
     if not newest_reachable:
         raise ValueError(f"the last release {tag_of(last)} is not in the history of {head}: an older merge is never released after a newer one")
     version = bump(last, label)
-    content_version(version)
+    if source != content_version(version):
+        raise ValueError(f"{PARAM} at {head} has contentVersion {source}, {tag_of(version)} needs {content_version(version)}")
     tag = tag_of(version)
     return tag, f"Navi5 {tag}\n\n{notes_section(pr.get('body'))}\n"
 
@@ -159,13 +186,15 @@ def release_body(notes, downloads, tag, repo):
     return f"{pin_links(notes, tag, repo, 'README.md')}\n\n{pin_links(tail, tag, repo, DOWNLOADS)}"
 
 
-def check_tag(tag, others, on_branch, newest_reachable):
+def check_tag(tag, others, on_branch, newest_reachable, source):
     """A mirrored tag is released only if it is a final vX.Y.Z above every other release,
     on master, and its commit contains the previous release."""
     errors = []
     if not FINAL.match(tag):
         return [f"{tag} is not a final release tag vX.Y.Z"]
     version = numbers(tag)
+    if source != content_version(version):
+        errors.append(f"{PARAM} at {tag} has contentVersion {source}, not {content_version(version)}")
     if others and version <= max(others):
         errors.append(f"{tag} is not above the last release {tag_of(max(others))}")
     if not on_branch:
@@ -184,14 +213,24 @@ def stamp(text, version):
     return result
 
 
-def describe(rev="HEAD"):
-    """contentVersion of the newest release tag reachable from rev; the placeholder without Git or tags."""
-    try:
-        merged = released(subprocess.check_output(["git", "tag", "--list", "--merged", rev], text=True, cwd=ROOT,
-                                                  stderr=subprocess.DEVNULL).split())
-    except (OSError, subprocess.CalledProcessError):
-        merged = set()
-    return content_version(max(merged)) if merged else PLACEHOLDER
+def describe():
+    """contentVersion of this checkout's param.json."""
+    return source_version((ROOT / PARAM).read_text())
+
+
+def bump_file(label, released_versions):
+    """Set param.json's contentVersion to what label releases; returns it."""
+    if label not in LABELS:
+        raise ValueError(f"label must be one of {', '.join(LABELS)}")
+    path = ROOT / PARAM
+    want = expected(released_versions, label)
+    path.write_text(stamp(path.read_text(), want))
+    return want
+
+
+def at(rev):
+    """contentVersion of param.json at a revision."""
+    return source_version(git("show", f"{rev}:{PARAM}"))
 
 
 def newest_in_history(tags, sha):
@@ -232,7 +271,10 @@ def main(argv):
         body = os.environ["PR_BODY"] if "PR_BODY" in os.environ else pr.get("body")
         errors = check_pr(labels, body)
         if not errors:
-            print("release label and notes ok")
+            label = next(name for name in labels if name.startswith("release:"))
+            errors = check_source(label, released(git("tag", "--list").split()), describe())
+        if not errors:
+            print(f"release label, notes and contentVersion {describe()} ok")
         return fail(errors)
     if command == "plan" and len(args) == 3:
         head, pr_json, payload = args
@@ -241,7 +283,7 @@ def main(argv):
         with open(pr_json) as src:
             pr = json.load(src)
         at_head = [t for t in git("tag", "--points-at", head).split() if TAG.match(t)]
-        result = plan(pr, head, released(tags), at_head, newest_in_history(tags, head))
+        result = plan(pr, head, released(tags), at_head, newest_in_history(tags, head), at(head))
         if result is None:
             output(["release=false", "tag="])
             print(f"no release: already tagged {', '.join(at_head)}" if at_head else "no release: release:skip")
@@ -261,7 +303,7 @@ def main(argv):
         others = [t for t in tags if t != tag]
         on_branch = subprocess.run(["git", "merge-base", "--is-ancestor", sha, branch], cwd=ROOT,
                                    capture_output=True).returncode == 0
-        errors = check_tag(tag, released(others), on_branch, newest_in_history(others, sha))
+        errors = check_tag(tag, released(others), on_branch, newest_in_history(others, sha), at(sha))
         if errors:
             return fail(errors)
         output([f"version={content_version(numbers(tag))}", f"tag={tag}"])
@@ -277,8 +319,11 @@ def main(argv):
             dst.write(release_body(notes, (ROOT / DOWNLOADS).read_text(), tag, repo))
         print(f"release notes for {tag}: {len(notes.split())} words")
         return 0
-    if command == "describe" and len(args) <= 1:
-        print(describe(*args))
+    if command == "describe" and not args:
+        print(describe())
+        return 0
+    if command == "bump" and len(args) == 1:
+        print(f"{PARAM}: contentVersion {bump_file(args[0], released(git('tag', '--list').split()))}")
         return 0
     if command == "stamp" and len(args) == 3:
         src, dst, version = args

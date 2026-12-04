@@ -9,8 +9,8 @@ The asset no longer carries Navi5's own source: recipients take the host's
 automatic source archive of the release tag. That only works if the tag is
 exactly the commit recorded in the asset's source/manifest.json, and if that
 archive has the same tracked files as the export validated during the build.
-The tree holds the placeholder contentVersion 00.000.000; the build stamps the
-tag's version, so the receipt must name the tag as the version it built.
+The tag's app/sce_sys/param.json holds the tag's contentVersion and the build
+uses it, so the receipt must name the tag as the version it built.
 """
 import hashlib
 import json

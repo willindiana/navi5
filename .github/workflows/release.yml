@@ -1,8 +1,8 @@
 name: Release
 # Forgejo tags vX.Y.Z on master when a merged PR carries a release label, with the
 # PR's release notes as the annotated tag message (.forgejo/workflows/tag-release.yml),
-# and the push mirror brings the tag here. The build stamps the tag's version into
-# param.json. The install ZIP and the third-party source tar.gz are built once, kept
+# and the push mirror brings the tag here. The tag's param.json already holds its
+# version (checked by plan and by the build). The install ZIP and the third-party source tar.gz are built once, kept
 # as a run artifact for the PS5 test, and published only after the owner approves the
 # protected "release" environment, with the tag message as the release body.
 # Releases are created once and never replaced; tags are never created here.

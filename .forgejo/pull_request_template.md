@@ -7,6 +7,8 @@
 <!--
 Label this PR with exactly one of release:major, release:minor, release:patch or
 release:skip. Merging a release label tags the next version automatically.
+For a release label, first run `python3 scripts/release-version.py bump <label>`
+and commit app/sce_sys/param.json.
 
 release:major/minor/patch: what changes for viewers and any important limits,
 at most 200 words. No headings (lines starting with #); use **bold**. Links

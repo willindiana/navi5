@@ -31,9 +31,11 @@ Every merge to `master` with a release label is released (details:
   (viewer-facing, at most 200 words, no headings) becomes the release text.
 - `release:skip`: nothing is released (docs, CI, internal refactors); notes `N/A`.
 
-Do not edit `contentVersion` in `app/sce_sys/param.json`: it stays `00.000.000`
-and builds stamp the real version (`NN.NNN.NNN`, e.g. `01.002.000` is v1.2.0)
-from the tag. Never create tags or GitHub releases by hand. On merge, Forgejo
+`app/sce_sys/param.json` holds the real `contentVersion` (`NN.NNN.NNN`, e.g.
+`01.002.000` is v1.2.0). A release PR sets it with
+`python3 scripts/release-version.py bump <label>` (re-run after updating from
+`master` if another release merged first); `release:skip` PRs leave it alone.
+The PR check and the tag job refuse any other value. Never create tags or GitHub releases by hand. On merge, Forgejo
 tags the new version; the mirror brings the tag to GitHub, which builds the
 install ZIP and the source archive and publishes them after the owner's PS5
 test and approval.

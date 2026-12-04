@@ -46,9 +46,8 @@ To rebuild or relink, begin by downloading the tag source archive from GitHub:
 it is Navi5's complete corresponding source for that release (GPL-3.0-or-later),
 including build, conversion and packaging scripts. The release no longer
 attaches a second copy of the repository. The tree's `app/sce_sys/param.json`
-holds the placeholder `contentVersion` `00.000.000`; the release build stamped
-the release's version, so rebuild with `NAVI5_CONTENT_VERSION=<version>` (for
-example `01.000.002`) set. `DISTRIBUTION.md` names the value.
+already holds the release's `contentVersion`, so a rebuild from the tag archive
+carries the same version.
 
 `Navi5-<version>-third-party-source.tar.gz` contains what the tag archive does
 not: the 77 pinned third-party source tarballs (FFmpeg, FriBidi, libiconv, SDK

@@ -15,7 +15,7 @@ case "${1:-}" in --checks-only) checks_only=1 ;; '') ;; *) echo "usage: $0 [--ch
 # Never inherit local development destinations, overrides or remote logging.
 unset JELLY5_REMOTE_LOG JELLY5_LOG_HOST JELLY5_LOG_PORT NUVIO_BUILD_IMAGE EVO_ROOT JELLY5_AV1_PREFIX
 export NAVI5_DEV_TOOLS=0 JELLY5_AV1=1
-# The release workflow passes the tag's version; validation builds use the newest release tag.
+# The release workflow passes the tag's version (build.sh checks it equals param.json); validation builds use param.json.
 NAVI5_CONTENT_VERSION="${NAVI5_CONTENT_VERSION:-$(python3 -B scripts/release-version.py describe)}"
 [[ "$NAVI5_CONTENT_VERSION" =~ ^[0-9]{2}\.[0-9]{3}\.[0-9]{3}$ ]] || { echo "Bad NAVI5_CONTENT_VERSION '$NAVI5_CONTENT_VERSION'" >&2; exit 1; }
 export NAVI5_CONTENT_VERSION

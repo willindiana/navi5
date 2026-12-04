@@ -92,7 +92,7 @@ with tempfile.TemporaryDirectory() as directory:
         assert json.loads(z.read('source/manifest.json'))['revision'] == REVISION
         notes = z.read('DISTRIBUTION.md').decode()
         assert REVISION in notes and 'tag' in notes and pack.digest(b'source fixture') in notes
-        assert 'NAVI5_CONTENT_VERSION=01.000.000' in notes
+        assert 'contentVersion 01.000.000 is in the tag' in notes
         assert z.read('validation.json') == (kit / 'validation.json').read_bytes()
         assert pack.digest(install.read_bytes()).encode() in z.read('DISTRIBUTION.md')
         for line in z.read('SHA256SUMS').decode().splitlines():
