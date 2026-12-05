@@ -21,8 +21,9 @@ enum class Kind { Text, Url, Password, Search };
 bool init();
 bool active();    /* the dialog is up (the app should ignore the pad meanwhile) */
 bool cancelled(); /* last request closed through normal user cancellation */
+/* placeholder: grey hint shown while the field is empty; never part of the result. */
 void request(Kind kind, const std::string &title, const std::string &initial,
-             std::function<void(const std::string &)> done);
+             std::function<void(const std::string &)> done, const std::string &placeholder = "");
 void poll();
 /* Closes the dialog and drops the callback (call it before its owner is destroyed). */
 void cancel();
