@@ -779,18 +779,23 @@ void draw_music_player(const PlaybackPresentation &p, int focus, float controls_
         // Transport icons stay unlabeled (earlier design); Stop and Queue are new
         // and less familiar, so name them while focused.
         if (focus >= 5) gfx::text(800, 887, player_control_label(p, focus), {gfx::Medium, 24, 460}, alpha(kText2, a));
+        // Between the control row (ends 918) and the handle (starts 980), so the
+        // handle never crosses the hints at any position. The y=950 status and
+        // shuffle lines yield to them while the preview is open.
         if (p.preview)
-            draw_pad_hints(960, 1016, {{PadButton::Cross, T("Utfør søk")}, {PadButton::Circle, T("Avbryt søk")}}, 1, 28, a);
+            draw_pad_hints(960, 950, {{PadButton::Cross, T("Utfør søk")}, {PadButton::Circle, T("Avbryt søk")}}, 1, 26, a);
     }
     // One playback status slot: seek/buffering already arrives in p.status from main.
     // Separate bounded columns keep concurrent shuffle feedback from touching it.
-    if (!p.error) {
+    if (!p.error && !p.preview) {
         const std::string status = p.seeking || p.seek_failed ? player_control_label(p, 3) : p.status;
         if (!status.empty() && status != T("Spiller") && status != T("Pause"))
             gfx::text(1800, 950, status, {gfx::Medium, 23, 800}, kText2, 2);
     }
-    if (p.shuffle_error) gfx::text(120, 950, T("Kunne ikke endre blanding. Prøv igjen."), {gfx::Medium, 23, 800}, kText);
-    else if (p.shuffle_pending) gfx::text(120, 950, T("Bland: endrer …"), {gfx::Medium, 23, 800}, kText);
+    if (!p.preview) {
+        if (p.shuffle_error) gfx::text(120, 950, T("Kunne ikke endre blanding. Prøv igjen."), {gfx::Medium, 23, 800}, kText);
+        else if (p.shuffle_pending) gfx::text(120, 950, T("Bland: endrer …"), {gfx::Medium, 23, 800}, kText);
+    }
     if (p.error) gfx::text(120, 450, p.status, {gfx::Medium, 25, 1680}, kText);
     if (a > .99f && known_duration && p.duration <= std::numeric_limits<int>::max() &&
         show_up_next(p.position, static_cast<int>(p.duration), !p.next_title.empty(), false, p.playing)) {
