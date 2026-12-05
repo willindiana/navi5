@@ -16,7 +16,7 @@
 namespace {
 std::vector<std::string> texts;
 std::vector<int> text_lines;
-unsigned white = 0, black = 0;
+unsigned light = 0, black = 0, white = 0;
 }
 const char *T(const char *key) { return key; }
 namespace gfx {
@@ -27,8 +27,9 @@ void fill(const Rect &r, uint32_t color, float)
 {
     assert(r.w > 0 && r.h > 0);
     assert(r.x >= 0 && r.y >= 0 && r.x + r.w <= W && r.y + r.h <= H);
-    if (color == 0xffffffff) ++white;
-    if (color == 0xff000000) ++black;
+    if (color == ui::PairingView::kQrLight) ++light;
+    if (color == ui::PairingView::kQrDark) ++black;
+    if (color == 0xffffffff) ++white; // Pure white must never be drawn (OLED).
 }
 }
 namespace ui {
@@ -55,14 +56,14 @@ int main()
     assert(v.input(NUVIO_BTN_CROSS, 0) == V::Action::None);
     assert(v.show_code(first, "http://127.0.0.1:8000/#test", 120, 0));
     v.draw(1, 0.016f);
-    assert(white == 1 && black > 0);
+    assert(light == 1 && black > 0 && white == 0);
     for (const auto &s : texts) assert(s.find("http://") == std::string::npos);
     assert(std::find(texts.begin(), texts.end(), "HTTP-paring er ukryptert. Bruk kun et betrodd lokalnett.") != texts.end());
-    white = black = 0;
+    light = black = white = 0;
     texts.clear(); text_lines.clear();
     ui::hints.clear();
     v.draw(120, 0.016f);
-    assert(v.state() == V::State::Expired && white == 0 && black == 0);
+    assert(v.state() == V::State::Expired && light == 0 && black == 0);
     // Button glyphs, never the words "Cross"/"Circle" (owner, v1.0 hardware pass).
     assert(ui::hints.size() == 2 && ui::hints[0].button == ui::PadButton::Cross && ui::hints[0].label == "Prøv igjen");
     assert(ui::hints[1].button == ui::PadButton::Circle && ui::hints[1].label == "Avbryt paring");
@@ -90,7 +91,7 @@ int main()
     assert(v.show_code(v.generation(), "http://127.0.0.1/#new", 240, 120));
     v.complete(v.generation(), V::State::Checking, 121);
     texts.clear(); v.draw(121, 0.016f);
-    assert(white == 0 && black == 0);
+    assert(light == 0 && black == 0);
     assert(std::find(texts.begin(), texts.end(), "HTTP-paring er ukryptert. Bruk kun et betrodd lokalnett.") != texts.end());
     assert(v.input(0, std::numeric_limits<double>::quiet_NaN()) == V::Action::Cancel);
     assert(v.state() == V::State::Expired);
@@ -178,7 +179,7 @@ int main()
     assert(v.state() == V::State::Starting);
     assert(!flow.update(v, ready, true, false, credentials, 2, send));
     assert(v.state() == V::State::Waiting);
-    white = black = 0; v.draw(2, 0.016f); assert(white > 0 && black > 0);
+    light = black = white = 0; v.draw(2, 0.016f); assert(light > 0 && black > 0 && white == 0);
     assert(!flow.update(v, ready, false, false, credentials, 2.5, send));
     assert(v.state() == V::State::Waiting);
     credentials = pairing::Credentials{"", "", "", "fixture"};
