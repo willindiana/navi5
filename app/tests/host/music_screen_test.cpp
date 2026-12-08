@@ -17,7 +17,7 @@
 static std::vector<std::string> drawn_text, drawn_art;
 static std::vector<gfx::Rect> fills, panels, scissors, drops, artwork_rects;
 static std::vector<ui::PadHint> hints, hint_calls;
-static float hints_y = 0;
+static float hints_y = 0, hints_size = 0;
 static int pill_selected = -1;
 static bool pill_focused = false;
 struct PaintedFill { gfx::Rect rect; uint32_t color; float radius; };
@@ -59,7 +59,7 @@ float pill_bar(float x, float y, const std::vector<std::string> &labels, int on,
 void draw_title_card(const gfx::Rect &, const std::string &, int, float, float) {}
 float marquee_text(float, float, const std::string &, const gfx::TextStyle &, uint32_t, bool, int) { return 0; }
 bool marquee_take_animating() { return false; }
-float draw_pad_hints(float, float y, const std::vector<PadHint> &value, int, float, float) { hints = value; hint_calls.insert(hint_calls.end(), value.begin(), value.end()); hints_y = y; return 0; }
+float draw_pad_hints(float, float y, const std::vector<PadHint> &value, int, float size, float) { hints = value; hint_calls.insert(hint_calls.end(), value.begin(), value.end()); hints_y = y; hints_size = size; return 0; }
 }
 using namespace ui::music;
 static Item item(Kind kind, const char *id) { return {kind, id, "Fixture", "", "", 0}; }
@@ -824,8 +824,29 @@ int main()
         assert(std::find(drawn_text.begin(), drawn_text.end(), "2:00") != drawn_text.end());
         assert(std::find(drawn_text.begin(), drawn_text.end(), T("Circle: avbryt søk")) == drawn_text.end());
         assert(hints.size() == 2 && hints[0].button == ui::PadButton::Cross && hints[0].label == T("Utfør søk"));
-        assert(hints[1].button == ui::PadButton::Circle && hints[1].label == T("Avbryt søk") && hints_y == 1016);
+        assert(hints[1].button == ui::PadButton::Circle && hints[1].label == T("Avbryt søk") && hints_y == 950);
         assert(std::any_of(fills.begin(), fills.end(), [](gfx::Rect r) { return r.y == 980 && r.w == 14; }));
+        // Hints sit between the control row and the bar: no fill (bar, handle at any
+        // scrub position), time label or Up Next panel may share their band, and the
+        // y=950 status/shuffle lines yield while the preview is open.
+        presentation.status = "Status"; presentation.shuffle_pending = true;
+        for (double target : {0.0, 60.0, 119.99}) {
+            presentation.target = target;
+            drawn_text.clear(); fills.clear(); panels.clear(); gfx::placed.clear(); hints_y = 0;
+            ui::draw_music_player(presentation, 3, 1, .05f, transport);
+            const float top = hints_y - hints_size / 2, bottom = hints_y + hints_size / 2;
+            assert(hints_y == 950 && hints_size > 0 && top > 918);
+            const auto handle = std::find_if(fills.begin(), fills.end(), [](gfx::Rect r) { return r.y == 980 && r.w == 14; });
+            assert(handle != fills.end() && std::abs(handle->x + 7 - (120 + 1680 * target / 120)) < 1);
+            for (const auto &r : fills)
+                if (r.y >= 918) assert(r.y > bottom || r.y + r.h < top);
+            for (const auto &r : panels) assert(r.y > bottom || r.y + r.h < top);
+            for (const auto &t : gfx::placed)
+                if (t.y > 918) assert(t.y - t.size > bottom || t.y < top);
+            assert(std::find(drawn_text.begin(), drawn_text.end(), "Status") == drawn_text.end());
+            assert(std::find(drawn_text.begin(), drawn_text.end(), T("Bland: endrer …")) == drawn_text.end());
+        }
+        presentation.target = 40; presentation.shuffle_pending = false;
         presentation.preview = false;
         presentation.status = T("Søker / bufrer …");
         drawn_text.clear(); ui::draw_music_player(presentation, 1, 0, .05f, transport);

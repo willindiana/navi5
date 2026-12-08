@@ -115,14 +115,14 @@ void PairingView::draw(double now, float dt, float cx, bool focused)
             gfx::text(cx, 650.f + i * 34, (i == choice_ ? "> " : "") + choices_[i], {gfx::Medium, 27}, kText, 1);
     } else if (state_ == State::Waiting) {
         const int size = qrcodegen_getSize(qr_.data());
-        // Integer module size, four-module quiet zone, opaque high contrast.
+        // Integer module size, four-module quiet zone, opaque dimmed-light background.
         const float module = std::floor(400.f / (size + 8));
         const float side = (size + 8) * module, left = cx - side / 2;
-        gfx::fill({left, 310, side, side}, 0xffffffff);
+        gfx::fill({left, 310, side, side}, kQrLight);
         for (int y = 0; y < size; ++y)
             for (int x = 0; x < size; ++x)
                 if (qrcodegen_getModule(qr_.data(), x, y))
-                    gfx::fill({left + (x + 4) * module, 310 + (y + 4) * module, module, module}, 0xff000000);
+                    gfx::fill({left + (x + 4) * module, 310 + (y + 4) * module, module, module}, kQrDark);
         char seconds[32];
         std::snprintf(seconds, sizeof seconds, " %.0f", std::ceil(std::min(9999.0, deadline_ - now)));
         gfx::text(cx, 748, std::string(T("Utløper om (sekunder):")) + seconds,

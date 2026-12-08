@@ -60,6 +60,7 @@ bool s_loaded = false, s_active = false, s_cancelled = false;
 double s_started = 0;
 uint16_t s_text[kMaxChars + 1];
 uint16_t s_title[48];
+uint16_t s_placeholder[64];
 std::function<void(const std::string &)> s_done;
 
 double now_s()
@@ -159,7 +160,7 @@ bool active() { return s_active; }
 bool cancelled() { return s_cancelled; }
 
 void request(Kind kind, const std::string &title, const std::string &initial,
-             std::function<void(const std::string &)> done)
+             std::function<void(const std::string &)> done, const std::string &placeholder)
 {
     s_cancelled = false;
     if (s_active || !init())
@@ -169,7 +170,7 @@ void request(Kind kind, const std::string &title, const std::string &initial,
         return;
     to_utf16(kind == Kind::Password ? std::string() : initial, s_text, kMaxChars + 1);
     to_utf16(title, s_title, sizeof s_title / sizeof s_title[0]);
-    static const uint16_t empty[1] = {0};
+    to_utf16(placeholder, s_placeholder, sizeof s_placeholder / sizeof s_placeholder[0]);
     ImeParam p;
     std::memset(&p, 0, sizeof p);
     p.user_id = user;
@@ -180,7 +181,7 @@ void request(Kind kind, const std::string &title, const std::string &initial,
     p.input_text_buffer = s_text;
     p.horizontal_alignment = 1;
     p.vertical_alignment = 1;
-    p.placeholder = empty;
+    p.placeholder = s_placeholder;
     p.title = s_title;
     const int rc = sceImeDialogInit(&p, nullptr);
     s_active = rc == 0;

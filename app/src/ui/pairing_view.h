@@ -18,6 +18,11 @@ public:
     enum class State { Ready, Starting, Waiting, Checking, Success, Expired, Failed, Closed };
     // Retry: Cross on Failed/Expired, view already Starting with a new generation.
     enum class Action { None, Start, Cancel, Retry };
+    // QR colors. The light background and quiet zone are ~75% gray rather than
+    // pure white so the large opaque square is gentler on OLED panels; contrast
+    // against the black modules stays high enough for phone cameras.
+    static constexpr uint32_t kQrLight = 0xffbfbfbf;
+    static constexpr uint32_t kQrDark = 0xff000000;
     State state() const { return state_; }
     uint64_t generation() const { return generation_; }
     // Call every frame, even with pressed=0, to drain expiry cancellation.

@@ -67,6 +67,8 @@ namespace {
  * Its code is the first segment, about 24 MB: offsets under 32 MB are code. */
 extern "C" char __ehdr_start[] __attribute__((weak));
 constexpr uintptr_t kCodeSpan = 32u << 20;
+/* Example server address shown while the field is empty (same as the phone pairing page). */
+constexpr const char *kServerExample = "https://music.example.com";
 
 void crash_handler(int sig, siginfo_t *si, void *ctx)
 {
@@ -514,7 +516,7 @@ int main()
                         const auto input = prepare_server(server);
                         scheme_popup = input == ServerInput::NeedsScheme; choose_http = false;
                         if (input == ServerInput::Invalid) note = T("Ugyldig serveradresse. Bruk http:// eller https:// uten kontodata.");
-                    });
+                    }, kServerExample);
                 } else if (action == Login::Username) {
                     ime::request(ime::Kind::Text, T("Brukernavn"), username, [&](const std::string &value) { username = value; });
                 } else if (action == Login::Password) {
@@ -825,8 +827,14 @@ int main()
                 if (form_focused) login_drop.to({left, 352.f + row * 72, width, 62}, row);
                 else login_drop.hide();
                 login_drop.draw(dt, 1, &moving, 22);
-                for (int i = 0; i < 5; ++i)
-                    gfx::text(left + 36, 393.f + i * 72, rows[i], {i == 4 ? gfx::SemiBold : gfx::Medium, 30, width - 72}, ui::kText);
+                for (int i = 0; i < 5; ++i) {
+                    const gfx::TextStyle style{i == 4 ? gfx::SemiBold : gfx::Medium, 30, width - 72};
+                    const float label = gfx::text(left + 36, 393.f + i * 72, rows[i], style, ui::kText);
+                    // Empty server: only the example after the label is dimmed.
+                    if (i == 0 && server.empty())
+                        gfx::text(left + 36 + label, 393.f, kServerExample,
+                                  {style.weight, style.size, std::max(0.f, width - 72 - label)}, ui::kText2);
+                }
                 if (form_focused) ui::draw_pad_hints(left + 36, 760, {{ui::PadButton::Cross, T("Velg")}}, 0, 26);
                 if (qr_possible) pairing_view.draw(pairing_now(), dt, 1360, !form_focused);
             }
