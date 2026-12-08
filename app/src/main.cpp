@@ -819,7 +819,7 @@ int main()
                 // Form on the left, QR on the right; without a private address, the form only.
                 const bool form_focused = login_view.focus != ui::LoginView::Focus::Qr;
                 const float left = qr_possible ? 200.f : 560.f, width = 800;
-                const std::string rows[] = {std::string(T("Serveradresse")) + ": " + (server.empty() ? kServerExample : server),
+                const std::string rows[] = {std::string(T("Serveradresse")) + ": " + server,
                     std::string(T("Brukernavn")) + ": " + username,
                     std::string(T("Passord")) + (password.empty() ? ": —" : show_password ? ": " + password : ": ********"),
                     show_password ? T("Skjul passord") : T("Vis passord"), T("Koble til")};
@@ -827,9 +827,14 @@ int main()
                 if (form_focused) login_drop.to({left, 352.f + row * 72, width, 62}, row);
                 else login_drop.hide();
                 login_drop.draw(dt, 1, &moving, 22);
-                for (int i = 0; i < 5; ++i)
-                    gfx::text(left + 36, 393.f + i * 72, rows[i], {i == 4 ? gfx::SemiBold : gfx::Medium, 30, width - 72},
-                              i == 0 && server.empty() ? ui::kText2 : ui::kText);
+                for (int i = 0; i < 5; ++i) {
+                    const gfx::TextStyle style{i == 4 ? gfx::SemiBold : gfx::Medium, 30, width - 72};
+                    const float label = gfx::text(left + 36, 393.f + i * 72, rows[i], style, ui::kText);
+                    // Empty server: only the example after the label is dimmed.
+                    if (i == 0 && server.empty())
+                        gfx::text(left + 36 + label, 393.f, kServerExample,
+                                  {style.weight, style.size, std::max(0.f, width - 72 - label)}, ui::kText2);
+                }
                 if (form_focused) ui::draw_pad_hints(left + 36, 760, {{ui::PadButton::Cross, T("Velg")}}, 0, 26);
                 if (qr_possible) pairing_view.draw(pairing_now(), dt, 1360, !form_focused);
             }
