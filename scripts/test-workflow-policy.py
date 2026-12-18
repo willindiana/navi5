@@ -3,8 +3,9 @@
 """Every workflow: no pull_request_target or tag triggers, read-only contents for
 pull-request workflows, actions pinned to a commit, checkout without persisted
 credentials, a job timeout, and no secrets except the shared package token
-(Forgejo only, for the CI image registry login). Pull requests live on Forgejo, so the PR
-checks are Forgejo workflows; GitHub is a push mirror and runs no PR workflows."""
+(Forgejo only, for the CI image registry login) and the optional Fanart.tv project
+key (GitHub release build only). Pull requests live on Forgejo, so the PR checks
+are Forgejo workflows; GitHub is a push mirror and runs no PR workflows."""
 from pathlib import Path
 import re
 import sys
@@ -36,7 +37,10 @@ for host in HOSTS:
             if "secrets." in line:
                 allowed = host == HOSTS[0] and re.fullmatch(
                     r"\s+(CI_TOKEN|password): \$\{\{ secrets\.PACKAGES_TOKEN \}\}", line)
-                require(allowed, f"{name}: secret outside the CI image registry login: {line.strip()}")
+                if name == f"{HOSTS[1]}/release.yml":
+                    allowed = allowed or re.fullmatch(
+                        r"\s+NAVI5_FANART_PROJECT_KEY: \$\{\{ secrets\.NAVI5_FANART_PROJECT_KEY \}\}", line)
+                require(allowed, f"{name}: secret outside an approved workflow use: {line.strip()}")
         require("timeout-minutes:" in code, f"{name}: no job timeout")
         require("docker.sock" not in code, f"{name}: host Docker socket")
         for action in re.findall(r"uses:\s*(\S+)", code):
@@ -85,6 +89,9 @@ for job in ("plan", "publish"):
     require("release-version.py notes" in jobs.get(job, ""), f"release.yml: {job} must take the release body from the tag message")
 require("NAVI5_CONTENT_VERSION: ${{ needs.plan.outputs.version }}" in jobs.get("build", ""),
         "release.yml: build must stamp the tag's version")
+fanart_key = "NAVI5_FANART_PROJECT_KEY: ${{ secrets.NAVI5_FANART_PROJECT_KEY }}"
+require(jobs.get("build", "").count(fanart_key) == 1 and release.count(fanart_key) == 1,
+        "release.yml: optional Fanart.tv project key belongs only in the release build")
 require(".tar.gz" in jobs.get("publish", "") and len(re.findall(r'\.zip"', jobs.get("publish", ""))) == 1,
         "release.yml: publish exactly one .zip (the install ZIP) beside the source tar.gz")
 require(not re.search(r"--clobber|delete|--force|-f\b|--target|git push", release), "release.yml: never create, move or replace tags, releases or assets")

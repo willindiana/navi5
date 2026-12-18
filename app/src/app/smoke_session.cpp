@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "app/smoke_session.h"
+#include "app/fanart.h"
 #include "subsonic/api_key.h"
 #include "app/spawn.h"
 #include <algorithm>
@@ -469,7 +470,7 @@ uint64_t Mailbox::reset()
     first_pages.clear(); warm_attempted = 0; warm_ready = false; ++browse_revision;
     browse_commands.clear(); browse_client.reset(); recent_contexts.clear(); ++history_revision; browse_wake.notify_one();
     commands.clear(); results.clear(); audio = {}; song_id.clear(); title.clear(); artist.clear(); artwork_url.clear(); next_title.clear(); duration = 0;
-    artist_id.clear(); portrait_url.clear();
+    artist_id.clear(); portrait_url.clear(); backdrop_url.clear();
     shuffle_enabled = shuffle_pending = shuffle_error = false;
     queue_window = {}; queue_window.serial = ++queue_serial; queue_watch = queue_poke = false; queue_first = 0;
     Command c; c.generation = generation; c.playback_revision = playback_revision; c.kind = Command::Logout;
@@ -506,14 +507,17 @@ bool Mailbox::send(Command c)
 bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
                   std::shared_ptr<AudioPlayer> injected, subsonic::HttpSend send)
 {
-    if (!jelly5::spawn_media([box] {
+    if (!jelly5::spawn_media([box, send] {
 #ifdef NAVI5_DEV_TOOLS
         jf::request_tag = 'B';
 #endif
         Library library;
         uint64_t active = 0;
         std::shared_ptr<const subsonic::Client> account;
-        std::map<std::string, std::string> portraits;
+        struct ArtistArt {
+            std::string portrait, backdrop;
+        };
+        std::map<std::string, ArtistArt> artist_art;
         for (;;) {
             Command c;
             bool browse = false, speculative = false;
@@ -551,25 +555,29 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
                 }
             }
             if (active != c.generation || account != client) {
-                library = {}; portraits.clear(); active = c.generation; account = client;
+                library = {}; artist_art.clear(); active = c.generation; account = client;
             }
             if (!browse) {
                 if (!client || artist_id.empty()) continue;
-                auto found = portraits.find(artist_id);
-                if (found == portraits.end()) {
+                auto found = artist_art.find(artist_id);
+                if (found == artist_art.end()) {
                     subsonic::ArtistInfo info;
-                    std::string error, url;
+                    std::string error;
+                    ArtistArt art;
                     if (client->get_artist_info2(artist_id, &info, &error)) {
                         for (const auto &candidate : {info.large_image_url, info.medium_image_url, info.small_image_url})
-                            if (same_origin_portrait(client->server(), candidate)) { url = candidate; break; }
+                            if (same_origin_portrait(client->server(), candidate)) { art.portrait = candidate; break; }
+                        art.backdrop = fanart::artist_background(info.music_brainz_id, fanart::project_key(), send);
                     }
                     // ponytail: 32-entry account cache including misses; refetch after eviction.
-                    if (portraits.size() >= 32) portraits.clear();
-                    found = portraits.emplace(artist_id, std::move(url)).first;
+                    if (artist_art.size() >= 32) artist_art.clear();
+                    found = artist_art.emplace(artist_id, std::move(art)).first;
                 }
                 std::lock_guard<std::mutex> lock(box->mutex);
-                if (!box->quit && active == box->generation && artist_id == box->artist_id)
-                    box->portrait_url = found->second;
+                if (!box->quit && active == box->generation && artist_id == box->artist_id) {
+                    box->portrait_url = found->second.portrait;
+                    box->backdrop_url = found->second.backdrop;
+                }
                 continue;
             }
             Result r; r.kind = Command::Browse; r.generation = c.generation; r.token = c.request.token;
@@ -1035,6 +1043,7 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
                     if (box->artist_id != artist_id) {
                         box->artist_id = artist_id;
                         box->portrait_url.clear();
+                        box->backdrop_url.clear();
                         box->browse_wake.notify_one();
                     }
                     box->duration = song ? song->duration : 0;

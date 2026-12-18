@@ -22,7 +22,7 @@ DEFS := -DNUVIO_APP=1 -DEVO_APP_MODULE=1 -DEVO_AGC_DEVICE=1 -DEVO_TARGET_PS5=1 \
         -DEVO_NUVIO_EDITION=1 -DPP_4K_PRODUCT_STAGE=4 \
         -DEVO_PLAYER_VERSION=\"navi5\" $(JELLY5_DEFS)
 
-INCS := -Isrc -Ithird_party \
+INCS := -Isrc -Ithird_party -Ibuild/generated \
         -Iengine/include -Iengine/pp/include \
         -Iengine/media/include -Iengine/addons/include -Iengine/shaders/agc \
         $(AV1_INC) -I$(HB)/include -I$(HB)/include/freetype2 -I$(HB)/include/harfbuzz \

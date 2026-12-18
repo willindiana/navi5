@@ -728,9 +728,19 @@ void draw_music_player(const PlaybackPresentation &p, int focus, float controls_
                        float dt, Drop &transport_drop)
 {
     gfx::fill({0, 0, gfx::W, gfx::H}, 0xff15131b);
-    if (const auto *photo = art::get(p.portrait, 1920, 1080)) {
+    const gfx::Texture *photo = art::get(p.backdrop, 1920, 1080);
+    if (!photo && (p.backdrop.empty() || art::failed(p.backdrop)))
+        photo = art::get(p.portrait, 1920, 1080);
+    if (photo) {
         gfx::image({0, 0, gfx::W, gfx::H}, photo, 1.f, 0, true);
-        gfx::fill({0, 0, gfx::W, gfx::H}, 0x9515131b);
+        const int width = gfx::texture_width(photo), height = gfx::texture_height(photo);
+        // Near-wide art stays sharp; square/portrait art becomes atmosphere, not a centered head crop.
+        if (width > 0 && height > 0 && static_cast<float>(width) >= static_cast<float>(height) * 1.7f) {
+            gfx::fill({0, 0, gfx::W, gfx::H}, 0x9515131b);
+        } else {
+            gfx::backdrop_blur({0, 0, gfx::W, gfx::H}, 0, 48);
+            gfx::fill({0, 0, gfx::W, gfx::H}, 0xda15131b);
+        }
     } else if (!p.artwork.empty()) {
         art::draw({0, 0, gfx::W, gfx::H}, p.artwork, "", 720, 720, 0);
         gfx::backdrop_blur({0, 0, gfx::W, gfx::H}, 0, 48);

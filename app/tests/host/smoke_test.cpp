@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "app/smoke_session.h"
+#include "app/fanart.h"
 #include <cassert>
 #include <algorithm>
 #include <chrono>
@@ -20,6 +21,7 @@ int sceAudioOutClose(int) { assert(false); return -1; }
 }
 using namespace app::smoke;
 using namespace ui::music;
+namespace fanart = app::fanart;
 namespace {
 // Gate: blocks a named point until released; observes entry from test thread.
 struct Gate {
@@ -274,7 +276,7 @@ void playback_snapshot()
         box.audio.track = box.audio.next_track = 42;
         box.audio.position = 12; box.audio.duration = 180;
         box.song_id = "song"; box.title = "Title"; box.artist = "Artist";
-        box.artwork_url = "cover"; box.portrait_url = "portrait";
+        box.artwork_url = "cover"; box.portrait_url = "portrait"; box.backdrop_url = "backdrop";
         box.next_title = "Next"; box.duration = 181;
         box.shuffle_enabled = box.shuffle_pending = box.shuffle_error = true;
     };
@@ -283,7 +285,7 @@ void playback_snapshot()
         assert(view.audio.state == app::AudioState::playing && view.audio.track == 42 && view.audio.next_track == 42);
         assert(view.audio.position == 12 && view.audio.duration == 180);
         assert(view.song_id == "song" && view.title == "Title" && view.artist == "Artist");
-        assert(view.artwork_url == "cover" && view.portrait_url == "portrait");
+        assert(view.artwork_url == "cover" && view.portrait_url == "portrait" && view.backdrop_url == "backdrop");
         assert(view.next_title == "Next" && view.duration == 181);
         assert(view.shuffle_enabled && view.shuffle_pending && view.shuffle_error);
     };
@@ -292,7 +294,7 @@ void playback_snapshot()
         assert(view.audio.state == app::AudioState::stopped && view.audio.track == 0);
         assert(view.audio.position == 0 && view.audio.duration == 0);
         assert(view.song_id.empty() && view.title.empty() && view.artist.empty());
-        assert(view.artwork_url.empty() && view.portrait_url.empty() && view.next_title.empty() && view.duration == 0);
+        assert(view.artwork_url.empty() && view.portrait_url.empty() && view.backdrop_url.empty() && view.next_title.empty() && view.duration == 0);
     };
     // Another thread holds mailbox through multiple render polls. No sleeps/races.
     auto contended = [&](auto check) {
@@ -313,7 +315,7 @@ void playback_snapshot()
     // Stop/context replacement is an authoritative empty publication, not busy.
     { std::lock_guard<std::mutex> lock(box.mutex);
       box.audio = {}; box.song_id.clear(); box.title.clear(); box.artist.clear();
-      box.artwork_url.clear(); box.portrait_url.clear(); box.next_title.clear(); box.duration = 0;
+      box.artwork_url.clear(); box.portrait_url.clear(); box.backdrop_url.clear(); box.next_title.clear(); box.duration = 0;
       box.shuffle_enabled = box.shuffle_pending = box.shuffle_error = false;
       box.audio_revision = 18; }
     assert(view.poll(box, generation, results, true)); empty();
@@ -334,12 +336,51 @@ void playback_snapshot()
     assert(view.poll(box, generation - 1, results, true)); empty();
     assert(view.generation == 0);
 }
+void fanart_metadata()
+{
+    const std::string mbid = "123e4567-e89b-12d3-a456-426614174000";
+    int calls = 0;
+    auto send = [&](const std::string &method, const std::string &url,
+                    const std::vector<std::string> &headers, const std::string &body) {
+        ++calls;
+        assert(method == "GET" && body.empty());
+        assert(url == "https://webservice.fanart.tv/v3.2/music/" + mbid && url.find("fixture-key") == std::string::npos);
+        assert(headers == std::vector<std::string>{"api-key: fixture-key"});
+        return subsonic::HttpResponse{200, R"json({"artistbackground":[
+            {"url":"http://assets.fanart.tv/low.jpg","width":"1920","height":"1080","likes":"2"},
+            {"url":"https://assets.fanart.tv/high.jpg","width":1920,"height":1080,"likes":9},
+            {"url":"https://assets.fanart.tv.evil.invalid/wrong.jpg","width":1920,"height":1080,"likes":99},
+            {"url":"https://assets.fanart.tv/square.jpg","width":1000,"height":1000,"likes":100},
+            {"url":"https://assets.fanart.tv/unknown.jpg","likes":101}
+        ]})json", {}};
+    };
+    assert(std::string(fanart::project_key()) == "fixture-key");
+    assert(fanart::artist_background(mbid, "fixture-key", send) == "https://assets.fanart.tv/high.jpg");
+    assert(calls == 1);
+    for (const auto &id : {"", "not-an-mbid", "123e4567-e89b-12d3-a456-42661417400g", "123e4567-e89b-12d3-a456-426614174000/extra"})
+        assert(fanart::artist_background(id, "fixture-key", send).empty());
+    for (const auto &key : std::vector<std::string>{"", "bad key", "bad\r\nkey", std::string(129, 'x')})
+        assert(fanart::artist_background(mbid, key, send).empty());
+    assert(calls == 1);
+    assert(fanart::artist_background(mbid, "fixture-key", {}).empty());
+    auto response = [&](int status, const std::string &body) {
+        return subsonic::HttpResponse{status, body, {}};
+    };
+    auto failing = [&](const std::string &, const std::string &, const std::vector<std::string> &, const std::string &) {
+        return response(404, "not found");
+    };
+    assert(fanart::artist_background(mbid, "fixture-key", failing).empty());
+    auto malformed = [&](const std::string &, const std::string &, const std::vector<std::string> &, const std::string &) {
+        return response(200, "not JSON");
+    };
+    assert(fanart::artist_background(mbid, "fixture-key", malformed).empty());
+}
 void portrait_worker()
 {
     auto box = std::make_shared<Mailbox>();
     auto player = std::make_shared<FakePlayer>();
     static Gate gate;
-    std::atomic<int> requests{0};
+    std::atomic<int> requests{0}, fanart_requests{0};
     const auto render_thread = std::this_thread::get_id();
     auto http = [&](const std::string &url) {
         assert(std::this_thread::get_id() != render_thread);
@@ -347,35 +388,43 @@ void portrait_worker()
             return subsonic::HttpResponse{200, R"({"subsonic-response":{"status":"ok"}})", {}};
         assert(url.find("getArtistInfo2?") != std::string::npos);
         ++requests; gate.pass();
-        return subsonic::HttpResponse{200, "{\"subsonic-response\":{\"status\":\"ok\",\"artistInfo2\":{\"largeImageUrl\":\"https://example.invalid/p?" + std::string(1024, 'x') + "\",\"mediumImageUrl\":\"https://example.invalid/portrait.jpg\"}}}", {}};
+        return subsonic::HttpResponse{200, "{\"subsonic-response\":{\"status\":\"ok\",\"artistInfo2\":{\"musicBrainzId\":\"123e4567-e89b-12d3-a456-426614174000\",\"largeImageUrl\":\"https://example.invalid/p?" + std::string(1024, 'x') + "\",\"mediumImageUrl\":\"https://example.invalid/portrait.jpg\"}}}", {}};
     };
-    assert(start_worker(box, http, player));
+    auto send = [&](const std::string &method, const std::string &url,
+                    const std::vector<std::string> &headers, const std::string &body) {
+        assert(std::this_thread::get_id() != render_thread);
+        assert(method == "GET" && body.empty() && headers == std::vector<std::string>{"api-key: fixture-key"});
+        assert(url == "https://webservice.fanart.tv/v3.2/music/123e4567-e89b-12d3-a456-426614174000");
+        ++fanart_requests;
+        return subsonic::HttpResponse{200, R"json({"artistbackground":[{"url":"http://assets.fanart.tv/backdrop.jpg","width":"1920","height":"1080","likes":"1"}]})json", {}};
+    };
+    assert(start_worker(box, http, player, send));
     Command login; login.kind = Command::Login; login.generation = box->reset();
     login.server = "https://example.invalid"; login.username = login.password = "fixture";
     assert(box->send(login));
     assert(eventually([&] { std::lock_guard<std::mutex> l(box->mutex); return bool(box->browse_client); }));
     { std::lock_guard<std::mutex> l(box->mutex); ++box->playback_revision; } // Hold audio publication while testing metadata seam.
     std::this_thread::sleep_for(std::chrono::milliseconds(150));
-    assert(requests == 0); // No artist: no metadata fetch.
+    assert(requests == 0 && fanart_requests == 0); // No artist: no metadata fetch.
     gate.arm();
     { std::lock_guard<std::mutex> l(box->mutex); box->artist_id = "first"; }
     gate.wait_entered();
     { std::lock_guard<std::mutex> l(box->mutex); box->artist_id.clear(); }
     gate.release();
     std::this_thread::sleep_for(std::chrono::milliseconds(150));
-    { std::lock_guard<std::mutex> l(box->mutex); assert(box->portrait_url.empty()); box->artist_id = "second"; }
-    assert(eventually([&] { std::lock_guard<std::mutex> l(box->mutex); return box->portrait_url == "https://example.invalid/portrait.jpg"; }));
-    const auto cached = requests.load();
-    std::this_thread::sleep_for(std::chrono::milliseconds(250)); assert(requests == cached);
+    { std::lock_guard<std::mutex> l(box->mutex); assert(box->portrait_url.empty() && box->backdrop_url.empty()); box->artist_id = "second"; }
+    assert(eventually([&] { std::lock_guard<std::mutex> l(box->mutex); return box->portrait_url == "https://example.invalid/portrait.jpg" && box->backdrop_url == "https://assets.fanart.tv/backdrop.jpg"; }));
+    const auto cached = requests.load(), cached_fanart = fanart_requests.load();
+    std::this_thread::sleep_for(std::chrono::milliseconds(250)); assert(requests == cached && fanart_requests == cached_fanart);
     gate.arm();
-    { std::lock_guard<std::mutex> l(box->mutex); box->artist_id = "third"; box->portrait_url.clear(); }
+    { std::lock_guard<std::mutex> l(box->mutex); box->artist_id = "third"; box->portrait_url.clear(); box->backdrop_url.clear(); }
     gate.wait_entered();
     Command pause; pause.kind = Command::Pause; pause.generation = 1;
     assert(box->send(pause));
     assert(eventually([&] { std::lock_guard<std::mutex> l(player->m); return player->pauses == 1; }));
     box->reset(); gate.release();
     std::this_thread::sleep_for(std::chrono::milliseconds(150));
-    { std::lock_guard<std::mutex> l(box->mutex); assert(box->portrait_url.empty()); box->quit = true; box->wake.notify_one(); box->browse_wake.notify_one(); }
+    { std::lock_guard<std::mutex> l(box->mutex); assert(box->portrait_url.empty() && box->backdrop_url.empty()); box->quit = true; box->wake.notify_one(); box->browse_wake.notify_one(); }
 }
 void artist_queue()
 {
@@ -1573,6 +1622,7 @@ int main()
     tab_preload();
     recent_history();
     playback_snapshot();
+    fanart_metadata();
     portrait_worker();
     artist_queue();
     history_worker();

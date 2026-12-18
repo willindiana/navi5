@@ -35,6 +35,14 @@ APP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 NUVIO_ROOT="$(cd "${APP_ROOT}/.." && pwd)"
 EVO_ROOT="${EVO_ROOT:-${NUVIO_ROOT}/toolkit}"   # native-app toolkit (vendored)
 IMAGE="${NUVIO_BUILD_IMAGE:-}"
+# A local key file also works for container builds without putting the key on a command line.
+if [[ -n "${NAVI5_FANART_PROJECT_KEY_FILE:-}" && -z "${NAVI5_FANART_PROJECT_KEY:-}" ]]; then
+    [[ -f "${NAVI5_FANART_PROJECT_KEY_FILE}" && -r "${NAVI5_FANART_PROJECT_KEY_FILE}" ]] || {
+        echo "ERROR: Fanart.tv key file is missing or unreadable" >&2; exit 1;
+    }
+    export NAVI5_FANART_PROJECT_KEY="$(<"${NAVI5_FANART_PROJECT_KEY_FILE}")"
+    unset NAVI5_FANART_PROJECT_KEY_FILE
+fi
 
 FFPFSC=0; RELEASE=0
 for arg in "$@"; do
@@ -54,6 +62,7 @@ if [[ -n "${NUVIO_BUILD_IMAGE:-}" && ! -f /etc/profile.d/ps5-sdk.sh ]]; then
         -v "${NUVIO_ROOT}:/nuvio" \
         -v evoplayer_ps5_sdk:/opt/ps5-payload-sdk \
         -v evoplayer_ccache:/ccache -e CCACHE_DIR=/ccache \
+        -e NAVI5_FANART_PROJECT_KEY \
         -w /nuvio/app "${IMAGE}" \
         bash -lc "./scripts/build.sh $*"
 fi
@@ -128,6 +137,7 @@ TITLE_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tit
 (( RELEASE )) || TITLE_ID="$(python3 "${NUVIO_ROOT}/scripts/check-smoke-package.py" --dev-title-id)"
 APPDIR="${BUILD}/app/${TITLE_ID}"
 mkdir -p "${BUILD}/obj" "${BUILD}/host" "${BUILD}/stubs"
+bash "${APP_ROOT}/scripts/write-fanart-key.sh" "${BUILD}/generated/fanart_project_key.h"
 
 # --- Host converter + runtime shim ---------------------------------------------
 log "native-app tools"

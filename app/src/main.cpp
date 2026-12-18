@@ -362,7 +362,7 @@ int main()
 #endif
         const auto &audio = playback.audio;
         const auto &song_id = playback.song_id, &track = playback.title, &artist = playback.artist;
-        const auto &artwork = playback.artwork_url, &portrait = playback.portrait_url, &next_title = playback.next_title;
+        const auto &artwork = playback.artwork_url, &portrait = playback.portrait_url, &backdrop = playback.backdrop_url, &next_title = playback.next_title;
         const auto &duration = playback.duration;
         const auto &audio_generation = playback.generation, &playback_revision = playback.revision;
         const auto &shuffle_enabled = playback.shuffle_enabled, &shuffle_pending = playback.shuffle_pending;
@@ -739,7 +739,7 @@ int main()
             char position[48]; std::snprintf(position, sizeof position, "  %d:%02d", elapsed / 60, elapsed % 60);
             if (player_view.visible) {
                 controls_alpha.to(player_view.controls(now) ? 1.f : 0.f); controls_alpha.step(dt);
-                const ui::PlaybackPresentation presentation{track, artist, artwork, portrait, status, next_title,
+                const ui::PlaybackPresentation presentation{track, artist, artwork, portrait, backdrop, status, next_title,
                     audio.position, audio.duration > 0 ? audio.duration : static_cast<double>(duration), audio.state == app::AudioState::paused,
                     audio.state == app::AudioState::playing, audio.state == app::AudioState::error,
                     can_seek, audio.seeking || audio.buffering, audio.seek_failed || player_view.seek_error,

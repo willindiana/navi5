@@ -8,7 +8,7 @@
 namespace ui {
 // UI-thread snapshot only; caller retains audio commands, idle/wake and focus.
 struct PlaybackPresentation {
-    std::string title, artist, artwork, portrait, status, next_title;
+    std::string title, artist, artwork, portrait, backdrop, status, next_title;
     double position = 0, duration = 0;
     bool paused = false, playing = false, error = false;
     bool seekable = false, seeking = false, seek_failed = false, preview = false;

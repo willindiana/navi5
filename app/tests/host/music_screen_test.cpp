@@ -13,9 +13,13 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <utility>
 
-static std::vector<std::string> drawn_text, drawn_art;
+static std::vector<std::string> drawn_text, drawn_art, requested_art;
 static std::vector<gfx::Rect> fills, panels, scissors, drops, artwork_rects;
+static std::string loaded_art_url, failed_art_url;
+static int loaded_art_width = 0, loaded_art_height = 0, blurred_backdrops = 0;
+static gfx::Texture *const fake_texture = reinterpret_cast<gfx::Texture *>(1);
 static std::vector<ui::PadHint> hints, hint_calls;
 static float hints_y = 0, hints_size = 0;
 static int pill_selected = -1;
@@ -29,7 +33,9 @@ namespace gfx {
 void fill(const Rect &r, uint32_t color, float radius) { fills.push_back(r); painted_fills.push_back({r, color, radius}); }
 void fill_vgradient(const Rect &, uint32_t, uint32_t, float) {}
 void image(const Rect &, const Texture *, float, float, bool) {}
-int backdrop_blur(const Rect &, float, float, float, float) { return 0; }
+int texture_width(const Texture *texture) { assert(texture == fake_texture); return loaded_art_width; }
+int texture_height(const Texture *texture) { assert(texture == fake_texture); return loaded_art_height; }
+int backdrop_blur(const Rect &, float, float, float, float) { ++blurred_backdrops; return 0; }
 struct Placed { std::string text; float x, y, size, max_w; };
 static std::vector<Placed> placed;
 float text(float x, float y, const std::string &text, const TextStyle &style, uint32_t, int) {
@@ -42,7 +48,11 @@ void push_fade_mask(const Rect &, float, float, float, float) {}
 void pop_fade_mask() {}
 }
 namespace art {
-const gfx::Texture *get(const std::string &, int, int) { return nullptr; }
+const gfx::Texture *get(const std::string &url, int, int) {
+    requested_art.push_back(url);
+    return !url.empty() && url == loaded_art_url ? fake_texture : nullptr;
+}
+bool failed(const std::string &url) { return !url.empty() && url == failed_art_url; }
 void draw(const gfx::Rect &r, const std::string &url, const std::string &, int, int, float, float, uint32_t) { drawn_art.push_back(url); artwork_rects.push_back(r); }
 bool animating() { return false; }
 }
@@ -971,10 +981,37 @@ int main()
     assert(std::find(drawn_text.begin(), drawn_text.end(), "--:--") == drawn_text.end());
     assert(std::find(drawn_text.begin(), drawn_text.end(), "0:30") == drawn_text.end());
     assert(std::none_of(fills.begin(), fills.end(), [](gfx::Rect r) { return r.y == 992 && r.w != 1680; }));
+    // Fullscreen art: only near-wide sources stay sharp. Narrow images use the
+    // existing blurred treatment, and a pending backdrop does not fetch a second image.
+    auto draw_player_art = [&](const char *backdrop, const char *portrait, const char *ready,
+                               int width, int height, const char *failed = "") {
+        presentation = {}; presentation.artwork = "cover";
+        presentation.backdrop = backdrop; presentation.portrait = portrait;
+        loaded_art_url = ready; failed_art_url = failed;
+        loaded_art_width = width; loaded_art_height = height;
+        requested_art.clear(); blurred_backdrops = 0;
+        ui::draw_music_player(presentation, 1, 1, .05f, transport);
+    };
+    draw_player_art("backdrop", "portrait", "backdrop", 1920, 1080);
+    assert(blurred_backdrops == 0);
+    assert(std::find(requested_art.begin(), requested_art.end(), "portrait") == requested_art.end());
+    draw_player_art("backdrop", "portrait", "backdrop", 1700, 1000);
+    assert(blurred_backdrops == 0); // 1.7 threshold keeps only a small crop.
+    for (auto dimensions : {std::pair<int, int>{1440, 1080}, {1000, 1000}, {1000, 1500}, {0, 0}}) {
+        draw_player_art("", "portrait", "portrait", dimensions.first, dimensions.second);
+        assert(blurred_backdrops == 1);
+    }
+    draw_player_art("backdrop", "portrait", "portrait", 1920, 1080, "backdrop");
+    assert(blurred_backdrops == 0);
+    assert(std::find(requested_art.begin(), requested_art.end(), "portrait") != requested_art.end());
+    draw_player_art("backdrop", "portrait", "", 0, 0);
+    assert(blurred_backdrops == 1); // Album fallback while the backdrop is pending.
+    assert(std::find(requested_art.begin(), requested_art.end(), "portrait") == requested_art.end());
+    loaded_art_url.clear(); failed_art_url.clear(); loaded_art_width = loaded_art_height = 0;
     // Same snapshot field order as main's fullscreen wiring: paused transport,
     // status and occurrence-derived Up Next must reach presentation unchanged.
     int duration = 120; // Worker/main duration remains integer seconds.
-    presentation = {"Track", "Artist", "cover", "portrait", T("Pause"), "Next", 110, static_cast<double>(duration), true, false, false};
+    presentation = {"Track", "Artist", "cover", "portrait", "", T("Pause"), "Next", 110, static_cast<double>(duration), true, false, false};
     panels.clear(); drawn_text.clear();
     ui::draw_music_player(presentation, 1, 1, .05f, transport);
     assert(std::find(drawn_text.begin(), drawn_text.end(), T("Fortsett")) == drawn_text.end());

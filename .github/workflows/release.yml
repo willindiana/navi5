@@ -70,6 +70,7 @@ jobs:
         env:
           LLVM_CONFIG: llvm-config-18
           NAVI5_CONTENT_VERSION: ${{ needs.plan.outputs.version }}
+          NAVI5_FANART_PROJECT_KEY: ${{ secrets.NAVI5_FANART_PROJECT_KEY }}
         run: bash scripts/ci-release.sh
       - name: Expect exactly the install ZIP and the source tar.gz
         env:

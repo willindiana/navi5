@@ -1,0 +1,107 @@
+/* Navi5 — optional Fanart.tv widescreen artist artwork.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#include "app/fanart.h"
+
+#if __has_include("fanart_project_key.h")
+#include "fanart_project_key.h"
+#endif
+#ifndef NAVI5_FANART_PROJECT_KEY
+#define NAVI5_FANART_PROJECT_KEY ""
+#endif
+
+extern "C" {
+#include "cJSON.h"
+}
+
+#include <cmath>
+#include <cstdlib>
+#include <memory>
+
+namespace app::fanart {
+namespace {
+
+bool valid_key(const std::string &key)
+{
+    if (key.empty() || key.size() > 128) return false;
+    for (unsigned char c : key)
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') || c == '_' || c == '-')) return false;
+    return true;
+}
+
+bool valid_mbid(const std::string &id)
+{
+    if (id.size() != 36) return false;
+    for (size_t i = 0; i < id.size(); ++i) {
+        const unsigned char c = id[i];
+        if (i == 8 || i == 13 || i == 18 || i == 23) {
+            if (c != '-') return false;
+        } else if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+int field(const cJSON *object, const char *name)
+{
+    const cJSON *value = cJSON_GetObjectItemCaseSensitive(object, name);
+    double number = 0;
+    if (cJSON_IsNumber(value)) {
+        number = value->valuedouble;
+    } else if (cJSON_IsString(value) && value->valuestring) {
+        char *end = nullptr;
+        number = std::strtod(value->valuestring, &end);
+        if (end == value->valuestring || *end != '\0') return 0;
+    } else {
+        return 0;
+    }
+    return std::isfinite(number) && number >= 0 && number <= 100000 && number == std::floor(number) ?
+        static_cast<int>(number) : 0;
+}
+
+std::string asset_url(std::string url)
+{
+    const std::string http = "http://assets.fanart.tv/";
+    const std::string https = "https://assets.fanart.tv/";
+    if (url.compare(0, http.size(), http) == 0) url.replace(0, http.size(), https);
+    if (url.size() >= 1024 || url.compare(0, https.size(), https) != 0 || url.size() == https.size()) return {};
+    for (unsigned char c : url)
+        if (c <= 32 || c == 127 || c == '#' || c == '\\') return {};
+    return url;
+}
+
+} // namespace
+
+const char *project_key() { return NAVI5_FANART_PROJECT_KEY; }
+
+std::string artist_background(const std::string &music_brainz_id, const std::string &key,
+                              const subsonic::HttpSend &send)
+{
+    if (!valid_mbid(music_brainz_id) || !valid_key(key) || !send) return {};
+    const subsonic::HttpResponse response = send("GET", "https://webservice.fanart.tv/v3.2/music/" + music_brainz_id,
+                                                 {"api-key: " + key}, "");
+    if (!response.ok() || response.failure != subsonic::LoginFailure::None || !response.error.empty()) return {};
+    std::unique_ptr<cJSON, decltype(&cJSON_Delete)> root(cJSON_ParseWithLength(response.body.data(), response.body.size()), &cJSON_Delete);
+    const cJSON *images = cJSON_GetObjectItemCaseSensitive(root.get(), "artistbackground");
+    if (!cJSON_IsArray(images)) return {};
+    int best_likes = -1;
+    std::string best_url;
+    const cJSON *image = nullptr;
+    cJSON_ArrayForEach(image, images) {
+        const int width = field(image, "width"), height = field(image, "height");
+        if (width < 1280 || height < 720 || width * 9 != height * 16) continue;
+        const cJSON *url = cJSON_GetObjectItemCaseSensitive(image, "url");
+        if (!cJSON_IsString(url) || !url->valuestring) continue;
+        std::string candidate = asset_url(url->valuestring);
+        const int likes = field(image, "likes");
+        if (!candidate.empty() && likes > best_likes) {
+            best_likes = likes;
+            best_url = std::move(candidate);
+        }
+    }
+    return best_url;
+}
+
+} // namespace app::fanart
