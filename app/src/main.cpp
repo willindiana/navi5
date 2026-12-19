@@ -204,6 +204,10 @@ int main()
     auto mailbox = std::make_shared<Mailbox>();
     const bool worker = start_worker(mailbox, subsonic::http_get_jf, {}, subsonic::http_send_jf);
     uint64_t generation = mailbox->reset();
+    {
+        std::lock_guard<std::mutex> g(mailbox->mutex);
+        mailbox->fanart_personal_key = settings::get().local.fanart_personal_key;
+    }
     PlaybackSnapshot playback;
     uint64_t history_seen = 0;
     auto reset_session = [&] {
@@ -606,7 +610,34 @@ int main()
             pressed = route.rest;
             if (route.menu) menu.show();
             else if (menu.open()) {
-                if (menu.input(pressed) == ui::OptionsMenu::Action::Logout) logout();
+                const ui::OptionsMenu::Action action = menu.input(pressed);
+                if (action == ui::OptionsMenu::Action::Logout) logout();
+                else if (action == ui::OptionsMenu::Action::FanartKey) {
+                    ime::request(ime::Kind::Text, T("Fanart.tv personlig API-nøkkel"),
+                                 settings::get().local.fanart_personal_key, [&](const std::string &value) {
+                        const auto b = value.find_first_not_of(" \t\r\n");
+                        const auto e = value.find_last_not_of(" \t\r\n");
+                        const std::string key = b == std::string::npos ? "" : value.substr(b, e - b + 1);
+                        const bool ok = key.empty() || (key.size() <= 128 &&
+                            std::all_of(key.begin(), key.end(), [](unsigned char c) {
+                                return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                                       (c >= '0' && c <= '9') || c == '_' || c == '-';
+                            }));
+                        if (!ok) toast = T("Ugyldig Fanart.tv-nøkkel");
+                        else {
+                            auto local = settings::get().local;
+                            local.fanart_personal_key = key;
+                            settings::set_local(local);
+                            {
+                                std::lock_guard<std::mutex> g(mailbox->mutex);
+                                mailbox->fanart_personal_key = key;
+                                mailbox->browse_wake.notify_one();
+                            }
+                            toast = key.empty() ? T("Fanart.tv-nøkkel fjernet") : T("Fanart.tv-nøkkel lagret");
+                        }
+                        toast_until = art::now() + 4;
+                    }, T("Valgfri, fra fanart.tv"));
+                }
                 pressed = 0;
             }
             if (connected) {
@@ -768,11 +799,12 @@ int main()
             }
             if (menu.state == ui::OptionsMenu::State::Menu) {
                 // Drops down under the header gear (x 1744..1820).
-                ui::glass_panel({1400, 146, 420, 180}, 28);
+                ui::glass_panel({1400, 146, 420, 256}, 28);
                 bool moving = false;
                 menu_drop.to({1414, 160.f + menu.row * 76, 392, 76}, menu.row); menu_drop.draw(dt, 1, &moving, 20);
                 gfx::text(1446, 210, T("Om Navi5"), {gfx::SemiBold, 30, 330}, ui::kText);
-                gfx::text(1446, 286, T("Logg ut"), {gfx::SemiBold, 30, 330}, ui::kText);
+                gfx::text(1446, 286, T("Fanart.tv-nøkkel"), {gfx::SemiBold, 30, 330}, ui::kText);
+                gfx::text(1446, 362, T("Logg ut"), {gfx::SemiBold, 30, 330}, ui::kText);
             } else if (menu.state == ui::OptionsMenu::State::About) {
                 gfx::fill({0, 0, gfx::W, gfx::H}, 0xa0000000);
                 ui::glass_panel({560, 310, 800, 470}, 40);
@@ -781,6 +813,7 @@ int main()
                 gfx::text(960, 530, T("Laget med \u2665 av Will"), {gfx::Medium, 26, 700}, ui::kText, 1);
                 gfx::text(960, 600, "GPL-3.0-or-later", {gfx::Medium, 24, 700}, ui::kText2, 1);
                 gfx::text(960, 640, "github.com/willindiana/navi5", {gfx::Medium, 24, 700}, ui::kText2, 1);
+                gfx::text(960, 682, T("Bredformat-bilder: fanart.tv"), {gfx::Medium, 22, 700}, ui::kText2, 1);
                 ui::draw_pad_hints(960, 720, {{ui::PadButton::Circle, T("Tilbake")}}, 1, 28);
             } else if (menu.state == ui::OptionsMenu::State::Confirm) {
                 gfx::fill({0, 0, gfx::W, gfx::H}, 0xa0000000);

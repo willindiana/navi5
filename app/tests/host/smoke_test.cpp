@@ -355,25 +355,41 @@ void fanart_metadata()
         ]})json", {}};
     };
     assert(std::string(fanart::project_key()) == "fixture-key");
-    assert(fanart::artist_background(mbid, "fixture-key", send) == "https://assets.fanart.tv/high.jpg");
+    assert(fanart::artist_background(mbid, "fixture-key", "", send) == "https://assets.fanart.tv/high.jpg");
     assert(calls == 1);
     for (const auto &id : {"", "not-an-mbid", "123e4567-e89b-12d3-a456-42661417400g", "123e4567-e89b-12d3-a456-426614174000/extra"})
-        assert(fanart::artist_background(id, "fixture-key", send).empty());
+        assert(fanart::artist_background(id, "fixture-key", "", send).empty());
     for (const auto &key : std::vector<std::string>{"", "bad key", "bad\r\nkey", std::string(129, 'x')})
-        assert(fanart::artist_background(mbid, key, send).empty());
+        assert(fanart::artist_background(mbid, key, "", send).empty());
     assert(calls == 1);
-    assert(fanart::artist_background(mbid, "fixture-key", {}).empty());
+    assert(fanart::artist_background(mbid, "fixture-key", "", {}).empty());
     auto response = [&](int status, const std::string &body) {
         return subsonic::HttpResponse{status, body, {}};
     };
     auto failing = [&](const std::string &, const std::string &, const std::vector<std::string> &, const std::string &) {
         return response(404, "not found");
     };
-    assert(fanart::artist_background(mbid, "fixture-key", failing).empty());
+    assert(fanart::artist_background(mbid, "fixture-key", "", failing).empty());
     auto malformed = [&](const std::string &, const std::string &, const std::vector<std::string> &, const std::string &) {
         return response(200, "not JSON");
     };
-    assert(fanart::artist_background(mbid, "fixture-key", malformed).empty());
+    assert(fanart::artist_background(mbid, "fixture-key", "", malformed).empty());
+    // A personal key rides along as client-key (fanart.tv terms); a malformed one is never sent.
+    auto with_client = [&](const std::string &method, const std::string &url,
+                           const std::vector<std::string> &headers, const std::string &body) {
+        ++calls;
+        assert(method == "GET" && body.empty() && url.find("fixture-key") == std::string::npos);
+        assert(headers == std::vector<std::string>({"api-key: fixture-key", "client-key: personal-fixture"}));
+        return response(200, R"json({"artistbackground":[{"url":"http://assets.fanart.tv/backdrop.jpg","width":"1920","height":"1080","likes":"1"}]})json");
+    };
+    assert(fanart::artist_background(mbid, "fixture-key", "personal-fixture", with_client) == "https://assets.fanart.tv/backdrop.jpg");
+    auto malformed_client = [&](const std::string &, const std::string &,
+                                const std::vector<std::string> &headers, const std::string &) {
+        ++calls;
+        assert(headers == std::vector<std::string>{"api-key: fixture-key"});
+        return response(200, R"json({"artistbackground":[{"url":"http://assets.fanart.tv/backdrop.jpg","width":"1920","height":"1080","likes":"1"}]})json");
+    };
+    assert(fanart::artist_background(mbid, "fixture-key", "bad client key", malformed_client) == "https://assets.fanart.tv/backdrop.jpg");
 }
 void portrait_worker()
 {

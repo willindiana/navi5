@@ -518,6 +518,7 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
             std::string portrait, backdrop;
         };
         std::map<std::string, ArtistArt> artist_art;
+        std::string seen_personal_key;
         for (;;) {
             Command c;
             bool browse = false, speculative = false;
@@ -557,6 +558,16 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
             if (active != c.generation || account != client) {
                 library = {}; artist_art.clear(); active = c.generation; account = client;
             }
+            // A changed personal key re-authorizes fanart.tv lookups: cached misses may resolve now.
+            std::string personal_key;
+            {
+                std::lock_guard<std::mutex> lock(box->mutex);
+                personal_key = box->fanart_personal_key;
+            }
+            if (personal_key != seen_personal_key) {
+                seen_personal_key = personal_key;
+                artist_art.clear();
+            }
             if (!browse) {
                 if (!client || artist_id.empty()) continue;
                 auto found = artist_art.find(artist_id);
@@ -567,7 +578,8 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
                     if (client->get_artist_info2(artist_id, &info, &error)) {
                         for (const auto &candidate : {info.large_image_url, info.medium_image_url, info.small_image_url})
                             if (same_origin_portrait(client->server(), candidate)) { art.portrait = candidate; break; }
-                        art.backdrop = fanart::artist_background(info.music_brainz_id, fanart::project_key(), send);
+                        art.backdrop = fanart::artist_background(info.music_brainz_id, fanart::project_key(),
+                                                                 personal_key, send);
                     }
                     // ponytail: 32-entry account cache including misses; refetch after eviction.
                     if (artist_art.size() >= 32) artist_art.clear();

@@ -77,11 +77,14 @@ std::string asset_url(std::string url)
 const char *project_key() { return NAVI5_FANART_PROJECT_KEY; }
 
 std::string artist_background(const std::string &music_brainz_id, const std::string &key,
-                              const subsonic::HttpSend &send)
+                              const std::string &personal_key, const subsonic::HttpSend &send)
 {
     if (!valid_mbid(music_brainz_id) || !valid_key(key) || !send) return {};
+    std::vector<std::string> headers{"api-key: " + key};
+    if (valid_key(personal_key))
+        headers.emplace_back("client-key: " + personal_key);
     const subsonic::HttpResponse response = send("GET", "https://webservice.fanart.tv/v3.2/music/" + music_brainz_id,
-                                                 {"api-key: " + key}, "");
+                                                 headers, "");
     if (!response.ok() || response.failure != subsonic::LoginFailure::None || !response.error.empty()) return {};
     std::unique_ptr<cJSON, decltype(&cJSON_Delete)> root(cJSON_ParseWithLength(response.body.data(), response.body.size()), &cJSON_Delete);
     const cJSON *images = cJSON_GetObjectItemCaseSensitive(root.get(), "artistbackground");

@@ -79,8 +79,9 @@ the work of fanart.tv and its contributors; they are not bundled in, shipped
 with or redistributed by this repository. Navi5 is non-commercial free
 software and keeps request volume minimal: at most one metadata lookup per
 artist per account, with results and misses cached in a bounded per-account
-cache. See [fanart.tv](https://fanart.tv) for the source and terms of the
-artwork.
+cache. Users can enter their own fanart.tv personal API key in the app (the
+gear menu), which is sent as `client-key` alongside the project key. See
+[fanart.tv](https://fanart.tv) for the source and terms of the artwork.
 
 ## Fonts (bundled in the program)
 

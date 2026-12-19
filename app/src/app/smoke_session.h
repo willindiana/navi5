@@ -115,6 +115,7 @@ struct Mailbox {
     AudioStatus audio;
     std::string song_id, title, artist, artwork_url, next_title;
     std::string artist_id, portrait_url, backdrop_url;
+    std::string fanart_personal_key;   /* UI-thread setting copy; worker reads under mutex. */
     int duration = 0;
     bool shuffle_enabled = false, shuffle_pending = false, shuffle_error = false;
     // Published only while watched; worker rebuilds on change, never per frame.

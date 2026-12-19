@@ -116,6 +116,9 @@ int main()
     assert(m.input(NUVIO_BTN_CROSS) == Menu::Action::None && m.state == Menu::State::Menu);
     m.input(NUVIO_BTN_CROSS);
     assert(m.input(NUVIO_BTN_CIRCLE) == Menu::Action::None && m.state == Menu::State::Menu);
+    // The Fanart.tv key row asks the parent to edit it and the menu stays open.
+    assert(m.input(NUVIO_BTN_DOWN) == Menu::Action::None && m.row == Menu::RowFanartKey);
+    assert(m.input(NUVIO_BTN_CROSS) == Menu::Action::FanartKey && m.state == Menu::State::Menu);
     // Log out: Down, Cross, then Cross again.
     assert(m.input(NUVIO_BTN_DOWN) == Menu::Action::None && m.row == Menu::RowLogout);
     assert(m.input(NUVIO_BTN_DOWN) == Menu::Action::None && m.row == Menu::RowLogout); // Clamped.
@@ -123,13 +126,13 @@ int main()
     assert(m.input(NUVIO_BTN_CIRCLE) == Menu::Action::None && m.state == Menu::State::Menu);
     assert(m.input(NUVIO_BTN_CIRCLE) == Menu::Action::None && !m.open());
     m.show(); assert(m.row == Menu::RowAbout); // Reopening starts on About.
-    m.input(NUVIO_BTN_DOWN); m.input(NUVIO_BTN_CROSS);
+    m.input(NUVIO_BTN_DOWN); m.input(NUVIO_BTN_DOWN); m.input(NUVIO_BTN_CROSS);
     assert(m.input(NUVIO_BTN_CROSS | NUVIO_BTN_CIRCLE) == Menu::Action::None && m.state == Menu::State::Menu); // Cancel wins.
     m.input(NUVIO_BTN_CROSS);
     assert(m.input(NUVIO_BTN_OPTIONS | NUVIO_BTN_CROSS) == Menu::Action::None && !m.open()); // Options closes.
     m.show(); m.input(NUVIO_BTN_CROSS);
     assert(m.input(NUVIO_BTN_OPTIONS) == Menu::Action::None && !m.open()); // Options closes About too.
-    m.show(); m.input(NUVIO_BTN_DOWN); m.input(NUVIO_BTN_CROSS);
+    m.show(); m.input(NUVIO_BTN_DOWN); m.input(NUVIO_BTN_DOWN); m.input(NUVIO_BTN_CROSS);
     assert(m.input(NUVIO_BTN_CROSS) == Menu::Action::Logout && !m.open());
     assert(m.input(NUVIO_BTN_CROSS) == Menu::Action::None); // Exactly once.
 

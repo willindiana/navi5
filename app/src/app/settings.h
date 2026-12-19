@@ -6,7 +6,7 @@
  */
 #pragma once
 
-
+#include <string>
 
 namespace settings {
 
@@ -16,6 +16,9 @@ struct Local {
     int buffer_s = 30;           /* how far ahead a network stream reads (settings::kBufferChoices); memory caps it too */
     bool night_mode = false;     /* compress loud and quiet together, dialogue lifted */
     bool check_updates = false;  /* opt-in: ask GitHub for a newer release at start */
+    /* Optional fanart.tv personal API key, sent as client-key in addition to the
+     * baked-in project key. Empty uses the project key alone. */
+    std::string fanart_personal_key;
 };
 
 /* Innstillinger: Buffer, in seconds. */

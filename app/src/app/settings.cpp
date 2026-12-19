@@ -60,6 +60,9 @@ void load_local()
             s_all.local.buffer_s = c;
     if (const cJSON *hz = cJSON_GetObjectItemCaseSensitive(j, "refresh120"))
         s_all.local.refresh_120 = cJSON_IsTrue(hz);
+    if (const cJSON *v = cJSON_GetObjectItemCaseSensitive(j, "fanartPersonalKey"))
+        if (cJSON_IsString(v) && v->valuestring)
+            s_all.local.fanart_personal_key = v->valuestring;
     if (s_all.local.language < 0 || s_all.local.language >= i18n::ChoiceCount)
         s_all.local.language = 0;
     cJSON_Delete(j);
@@ -78,6 +81,10 @@ void set_local(const Local &l)
     cJSON_AddNumberToObject(j, "bufferSeconds", l.buffer_s);
     cJSON_AddBoolToObject(j, "nightMode", l.night_mode);
     cJSON_AddBoolToObject(j, "checkUpdates", l.check_updates);
+    if (l.fanart_personal_key.empty())
+        cJSON_AddNullToObject(j, "fanartPersonalKey");
+    else
+        cJSON_AddStringToObject(j, "fanartPersonalKey", l.fanart_personal_key.c_str());
     char *text = cJSON_PrintUnformatted(j);
     cJSON_Delete(j);
     if (!text)

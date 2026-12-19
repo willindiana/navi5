@@ -9,8 +9,8 @@ namespace ui {
 // UI thread only, no I/O. Parent draws it and performs the logout.
 struct OptionsMenu {
     enum class State { Closed, Menu, About, Confirm };
-    enum class Action { None, Logout };
-    enum Row { RowAbout = 0, RowLogout = 1, RowCount = 2 };
+    enum class Action { None, Logout, FanartKey };
+    enum Row { RowAbout = 0, RowFanartKey = 1, RowLogout = 2, RowCount = 3 };
     State state = State::Closed;
     int row = RowAbout;
     bool open() const { return state != State::Closed; }
@@ -30,7 +30,10 @@ struct OptionsMenu {
         }
         if (!(pressed & NUVIO_BTN_CROSS)) return Action::None;
         switch (state) {
-        case State::Menu: state = row == RowAbout ? State::About : State::Confirm; return Action::None;
+        case State::Menu:
+            if (row == RowFanartKey) return Action::FanartKey;   // parent opens the key editor; menu stays open
+            state = row == RowAbout ? State::About : State::Confirm;
+            return Action::None;
         case State::About: state = State::Menu; return Action::None;
         case State::Confirm: state = State::Closed; return Action::Logout;
         case State::Closed: break;
