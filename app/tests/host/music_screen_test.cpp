@@ -722,7 +722,7 @@ int main()
         auto focus = settle();
         assert(focus.x == 1530 && focus.w == 278);
         int albums = 0;
-        for (const auto &r : artwork_rects) if (r.w == 234) { ++albums; assert(r.x >= 96 && r.x + r.w <= 1824); }
+        for (const auto &r : artwork_rects) if (r.w == 224) { ++albums; assert(r.x >= 96 && r.x + r.w <= 1824); }
         assert(albums >= 6);
         artist.input(NUVIO_BTN_DOWN); assert(s.selected() == 7); // Clamp to short row.
         focus = settle(); assert(focus.x == 100 + 286 && focus.w == 278);
@@ -1090,7 +1090,11 @@ int main()
         grid.activate(); complete(grid.state(), {});
         grid.state().tab(tab);
         Page cards;
-        for (int i = 0; i < 40; ++i) cards.items.push_back(item(tab == 1 ? Kind::Artist : tab == 2 ? Kind::Album : Kind::Playlist, "card"));
+        for (int i = 0; i < 40; ++i) {
+            auto card = item(tab == 1 ? Kind::Artist : tab == 2 ? Kind::Album : Kind::Playlist, "card");
+            card.subtitle = "Second row";
+            cards.items.push_back(card);
+        }
         cards.next_cursor = "40";
         complete(grid.state(), cards);
         grid.input(NUVIO_BTN_DOWN);
@@ -1113,11 +1117,24 @@ int main()
             assert(artwork_rects.size() == 12); // Six columns, two rows even before first playback.
             for (const auto &r : artwork_rects) {
                 assert(r.x >= 96 && r.x + r.w <= 1824 && r.y >= clip.y && r.y + r.h <= clip.y + clip.h);
-                assert(r.w == 234 && r.h == 234);
+                assert(r.w == 224 && r.h == 224);
             }
             const auto focus = drops.back();
             assert(focus.w == 278 && focus.x == 1530);
             assert(focus.y >= clip.y && focus.y + focus.h <= clip.y + clip.h);
+            const auto selected_art = std::find_if(artwork_rects.begin(), artwork_rects.end(), [&](const gfx::Rect &r) {
+                return r.x >= focus.x && r.x < focus.x + focus.w && r.y >= focus.y && r.y < focus.y + focus.h;
+            });
+            assert(selected_art != artwork_rects.end());
+            assert(selected_art->x == focus.x + 27);
+            int selected_text_rows = 0;
+            for (const auto &p : gfx::placed) {
+                if (p.x != focus.x + 12 || p.y < focus.y || (p.size != 25 && p.size != 20)) continue;
+                ++selected_text_rows;
+                // Baseline plus raster padding/descenders stays inside the glass selection.
+                assert(p.y >= focus.y && p.y + 8 <= focus.y + focus.h);
+            }
+            assert(selected_text_rows == 2);
             const auto same_rect = [](const gfx::Rect &a, const gfx::Rect &b) {
                 return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
             };

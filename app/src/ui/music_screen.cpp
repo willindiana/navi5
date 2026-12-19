@@ -31,9 +31,12 @@ void draw_gear_icon(float cx, float cy, uint32_t color)
 }
 namespace {
 // Shared six-column browse geometry; Home, library grids and artist albums align.
+// Centered artwork and text leave both rows inside the 304 px selection card.
 constexpr int kGridColumns = 6;
-constexpr float kGridCell = 286, kGridCard = 278, kGridTitle = 254;
-constexpr float kArtistAlbumRow = 304, kArtistAlbumArt = kArtistAlbumRow - 70;
+constexpr float kGridCell = 286, kGridCard = 278, kGridTitle = 254, kGridArt = 224;
+constexpr float kGridTextInset = (kGridCard - kGridTitle) / 2;
+constexpr float kGridArtInset = (kGridCard - kGridArt) / 2;
+constexpr float kArtistAlbumRow = 304, kArtistAlbumArt = kGridArt;
 const char *heading(music::View view)
 {
     using music::View;
@@ -491,12 +494,12 @@ void MusicScreen::draw(double now, float dt)
             }
             for (size_t i = 0; i < section.count; ++i) {
                 const auto &item = page.items[section.begin + i];
-                const float x = 116 + float(i) * kGridCell;
-                const gfx::Rect cover{x, y + 56, 224, 224};
+                const float x = 100 + float(i) * kGridCell;
+                const gfx::Rect cover{x + kGridArtInset, y + 56, kGridArt, kGridArt};
                 if (item.artwork_url.empty()) draw_title_card(cover, first_letter(item.title), static_cast<int>(i), 12, 1);
                 else art::draw(cover, item.artwork_url, "", 720, 720, 12);
-                gfx::text(x, y + 309, item.title.empty() ? T("Uten tittel") : item.title, {gfx::SemiBold, 25, kGridTitle}, kText);
-                gfx::text(x, y + 335, item.subtitle, {gfx::Medium, 20, kGridTitle}, kText2);
+                gfx::text(x + kGridTextInset, y + 309, item.title.empty() ? T("Uten tittel") : item.title, {gfx::SemiBold, 25, kGridTitle}, kText);
+                gfx::text(x + kGridTextInset, y + 335, item.subtitle, {gfx::Medium, 20, kGridTitle}, kText2);
             }
         }
         if (!m_focused || tabs_focused_) row_drop_.hide();
@@ -544,12 +547,12 @@ void MusicScreen::draw(double now, float dt)
         gfx::text(116, top + album_top - 16, T("Album"), {gfx::Bold, 30}, kText);
         for (size_t i = 0; i < page.items.size(); ++i) {
             const size_t n = base + i; // Absolute occurrence.
-            const float x = 116 + float(n % kGridColumns) * kGridCell, y = top + album_top + float(n / kGridColumns) * kArtistAlbumRow;
+            const float x = 100 + float(n % kGridColumns) * kGridCell, y = top + album_top + float(n / kGridColumns) * kArtistAlbumRow;
             if (y + kArtistAlbumRow < 384 || y > 872) continue;
             const auto &item = page.items[i];
-            art::draw({x, y + 10, kArtistAlbumArt, kArtistAlbumArt}, item.artwork_url, "", 720, 720, 12);
-            gfx::text(x, y + kArtistAlbumArt + 38, item.title.empty() ? T("Uten tittel") : item.title, {gfx::SemiBold, 25, kGridTitle}, kText);
-            gfx::text(x, y + kArtistAlbumArt + 64, item.subtitle, {gfx::Medium, 20, kGridTitle}, kText2);
+            art::draw({x + kGridArtInset, y + 10, kArtistAlbumArt, kArtistAlbumArt}, item.artwork_url, "", 720, 720, 12);
+            gfx::text(x + kGridTextInset, y + kArtistAlbumArt + 38, item.title.empty() ? T("Uten tittel") : item.title, {gfx::SemiBold, 25, kGridTitle}, kText);
+            gfx::text(x + kGridTextInset, y + kArtistAlbumArt + 64, item.subtitle, {gfx::Medium, 20, kGridTitle}, kText2);
         }
         gfx::pop_scissor();
     } else if (status != music::Status::Ready || page.items.empty()) {
@@ -571,7 +574,7 @@ void MusicScreen::draw(double now, float dt)
         // Reserve compact-player space before first playback; cards never reflow.
         const float row_h = 304.f;
         const float height = row_h * 2;
-        const float artwork = row_h - 70.f;
+        const float artwork = kGridArt;
         const float card_width = kGridCard, title_width = kGridTitle;
         const float target = std::max(0.f, float(at / columns + 1) * row_h - height);
         if (snap_) scroll_.snap(target), snap_ = false;
@@ -583,14 +586,14 @@ void MusicScreen::draw(double now, float dt)
         row_drop_.draw(dt, 1, &animating_, 18);
         for (size_t i = 0; i < page.items.size(); ++i) {
             const size_t n = base + i;
-            const float x = 116 + float(n % columns) * cell, y = top + float(n / columns) * row_h - scroll_.value;
+            const float x = 100 + float(n % columns) * cell, y = top + float(n / columns) * row_h - scroll_.value;
             if (y + row_h <= top || y >= top + height) continue;
             const auto &item = page.items[i];
-            art::draw({x, y + 10, artwork, artwork}, item.artwork_url, "", 720, 720, 12);
-            gfx::text(x, y + artwork + 38, item.title.empty() ? T("Uten tittel") : item.title, {gfx::SemiBold, 25, title_width}, kText);
+            art::draw({x + kGridArtInset, y + 10, artwork, artwork}, item.artwork_url, "", 720, 720, 12);
+            gfx::text(x + kGridTextInset, y + artwork + 38, item.title.empty() ? T("Uten tittel") : item.title, {gfx::SemiBold, 25, title_width}, kText);
             const auto caption = (view == music::View::Artists || view == music::View::Playlists)
                 ? (item.count >= 0 ? (view == music::View::Artists ? TN(item.count, "%d album", "%d album") : TN(item.count, "%d spor", "%d spor")) : "") : item.subtitle;
-            gfx::text(x, y + artwork + 64, caption, {gfx::Medium, 20, title_width}, kText2);
+            gfx::text(x + kGridTextInset, y + artwork + 64, caption, {gfx::Medium, 20, title_width}, kText2);
         }
         // Truthful tail: loading, retryable failure, explicit ceiling or end.
         const float tail = top + float((base + page.items.size() + columns - 1) / columns) * row_h - scroll_.value;
