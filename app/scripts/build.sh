@@ -138,6 +138,8 @@ TITLE_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tit
 APPDIR="${BUILD}/app/${TITLE_ID}"
 mkdir -p "${BUILD}/obj" "${BUILD}/host" "${BUILD}/stubs"
 bash "${APP_ROOT}/scripts/write-fanart-key.sh" "${BUILD}/generated/fanart_project_key.h"
+# A configured key must be good before it is baked into the image; keyless builds skip this.
+bash "${APP_ROOT}/scripts/validate-fanart-key.sh"
 
 # --- Host converter + runtime shim ---------------------------------------------
 log "native-app tools"

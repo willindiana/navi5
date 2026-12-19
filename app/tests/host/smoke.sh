@@ -32,3 +32,15 @@ if NAVI5_FANART_PROJECT_KEY='bad"key' NAVI5_FANART_PROJECT_KEY_FILE= bash "$writ
     exit 1
 fi
 ! grep -Fq 'bad"key' "$keys/error"
+# The pre-build validator: keyless builds skip, malformed keys fail before any network use.
+validator="$root/app/scripts/validate-fanart-key.sh"
+NAVI5_FANART_PROJECT_KEY= NAVI5_FANART_PROJECT_KEY_FILE= bash "$validator"
+if NAVI5_FANART_PROJECT_KEY='bad key!' NAVI5_FANART_PROJECT_KEY_FILE= bash "$validator" 2> "$keys/error"; then
+    echo 'validator accepted a malformed Fanart.tv key' >&2
+    exit 1
+fi
+! grep -Fq 'bad key!' "$keys/error"
+if NAVI5_FANART_PROJECT_KEY=somekey NAVI5_FANART_PROJECT_KEY_FILE="$keys/project-key" bash "$validator" 2> "$keys/error"; then
+    echo 'validator accepted two Fanart.tv key sources' >&2
+    exit 1
+fi

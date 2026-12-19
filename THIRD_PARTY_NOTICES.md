@@ -70,6 +70,18 @@ code attribution above.
 | Mozilla public root certificates via curl's CA Extract (`https://curl.se/ca/cacert.pem`, Mozilla data 2026-11-05); provenance and SHA-256 in `app/assets/CA-BUNDLE.md` | MPL-2.0 (`app/licenses/ca-bundle-MPL-2.0.txt`) |
 | Public Suffix List built into libpsl 0.21.5 (`https://publicsuffix.org/list/public_suffix_list.dat`); source SHA-1 `d60ac92ab2057010278034ae502fe2b3d50f8068`; see `PSL-SOURCE.txt` | MPL-2.0 (same text as above) |
 
+## Network artwork (runtime, not bundled)
+
+Widescreen fullscreen artist backgrounds, when available, are fetched at play
+time from [fanart.tv](https://fanart.tv) through its documented v3.2 API,
+keyed by the artist's MusicBrainz ID. Those images and their metadata remain
+the work of fanart.tv and its contributors; they are not bundled in, shipped
+with or redistributed by this repository. Navi5 is non-commercial free
+software and keeps request volume minimal: at most one metadata lookup per
+artist per account, with results and misses cached in a bounded per-account
+cache. See [fanart.tv](https://fanart.tv) for the source and terms of the
+artwork.
+
 ## Fonts (bundled in the program)
 
 | Font | Licence |
