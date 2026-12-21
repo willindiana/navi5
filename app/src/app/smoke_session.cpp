@@ -505,9 +505,11 @@ bool Mailbox::send(Command c)
     pending.push_back(std::move(c)); wake.notify_one(); browse_wake.notify_one(); return true;
 }
 bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
-                  std::shared_ptr<AudioPlayer> injected, subsonic::HttpSend send)
+                  std::shared_ptr<AudioPlayer> injected, subsonic::HttpSend send,
+                  subsonic::HttpSend fanart_send, std::chrono::milliseconds fanart_backoff)
 {
-    if (!jelly5::spawn_media([box, send] {
+    if (!fanart_send) fanart_send = send;
+    if (!jelly5::spawn_media([box, fanart_send = std::move(fanart_send), fanart_backoff] {
 #ifdef NAVI5_DEV_TOOLS
         jf::request_tag = 'B';
 #endif
@@ -515,10 +517,16 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
         uint64_t active = 0;
         std::shared_ptr<const subsonic::Client> account;
         struct ArtistArt {
-            std::string portrait, backdrop;
+            std::string portrait, backdrop, music_brainz_id;
+            bool fanart_final = false;   /* Found/None: never asked again for this entry. */
         };
         std::map<std::string, ArtistArt> artist_art;
         std::string seen_personal_key;
+        // After a failed fanart.tv lookup no artist asks again until the back-off
+        // ends; each further failure doubles it, up to 16 times the first.
+        using clock = std::chrono::steady_clock;
+        clock::time_point fanart_retry_at{};
+        std::chrono::milliseconds fanart_wait = fanart_backoff;
         for (;;) {
             Command c;
             bool browse = false, speculative = false;
@@ -567,9 +575,17 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
             if (personal_key != seen_personal_key) {
                 seen_personal_key = personal_key;
                 artist_art.clear();
+                fanart_retry_at = {}; fanart_wait = fanart_backoff;   // a new key may fix a rejected one
             }
             if (!browse) {
                 if (!client || artist_id.empty()) continue;
+                auto publish = [&](const ArtistArt &art) {
+                    std::lock_guard<std::mutex> lock(box->mutex);
+                    if (box->quit || active != box->generation || artist_id != box->artist_id) return false;
+                    box->portrait_url = art.portrait;
+                    box->backdrop_url = art.backdrop;
+                    return true;
+                };
                 auto found = artist_art.find(artist_id);
                 if (found == artist_art.end()) {
                     subsonic::ArtistInfo info;
@@ -578,18 +594,29 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
                     if (client->get_artist_info2(artist_id, &info, &error)) {
                         for (const auto &candidate : {info.large_image_url, info.medium_image_url, info.small_image_url})
                             if (same_origin_portrait(client->server(), candidate)) { art.portrait = candidate; break; }
-                        art.backdrop = fanart::artist_background(info.music_brainz_id, fanart::project_key(),
-                                                                 personal_key, send);
+                        art.music_brainz_id = info.music_brainz_id;
                     }
+                    art.fanart_final = art.music_brainz_id.empty() || !fanart::available();
                     // ponytail: 32-entry account cache including misses; refetch after eviction.
                     if (artist_art.size() >= 32) artist_art.clear();
                     found = artist_art.emplace(artist_id, std::move(art)).first;
+                    // The server's own artwork shows now; fanart.tv may only replace it later.
+                    if (!publish(found->second)) continue;
                 }
-                std::lock_guard<std::mutex> lock(box->mutex);
-                if (!box->quit && active == box->generation && artist_id == box->artist_id) {
-                    box->portrait_url = found->second.portrait;
-                    box->backdrop_url = found->second.backdrop;
+                ArtistArt &art = found->second;
+                if (!art.fanart_final && clock::now() >= fanart_retry_at) {
+                    const fanart::Lookup lookup = fanart::artist_background(art.music_brainz_id, fanart::project_key(),
+                                                                            personal_key, fanart_send);
+                    if (lookup.outcome == fanart::Outcome::Retry) {
+                        fanart_retry_at = clock::now() + fanart_wait;
+                        fanart_wait = std::min(fanart_wait * 2, fanart_backoff * 16);
+                    } else {
+                        art.fanart_final = true;
+                        art.backdrop = lookup.url;
+                        fanart_wait = fanart_backoff;
+                    }
                 }
+                publish(art);
                 continue;
             }
             Result r; r.kind = Command::Browse; r.generation = c.generation; r.token = c.request.token;

@@ -128,6 +128,13 @@ int main()
     m.show(); assert(m.row == Menu::RowAbout); // Reopening starts on About.
     m.input(NUVIO_BTN_DOWN); m.input(NUVIO_BTN_DOWN); m.input(NUVIO_BTN_CROSS);
     assert(m.input(NUVIO_BTN_CROSS | NUVIO_BTN_CIRCLE) == Menu::Action::None && m.state == Menu::State::Menu); // Cancel wins.
+    // Without a Fanart.tv project key the key row is hidden: navigation and drawing skip it.
+    Menu keyless; keyless.fanart_row = false; keyless.show();
+    assert(keyless.rows() == 2 && keyless.slot(Menu::RowAbout) == 0 && keyless.slot(Menu::RowLogout) == 1);
+    assert(keyless.input(NUVIO_BTN_DOWN) == Menu::Action::None && keyless.row == Menu::RowLogout);
+    assert(keyless.input(NUVIO_BTN_DOWN) == Menu::Action::None && keyless.row == Menu::RowLogout); // Clamped.
+    assert(keyless.input(NUVIO_BTN_UP) == Menu::Action::None && keyless.row == Menu::RowAbout);
+    assert(m.rows() == 3 && m.slot(Menu::RowLogout) == 2);
     m.input(NUVIO_BTN_CROSS);
     assert(m.input(NUVIO_BTN_OPTIONS | NUVIO_BTN_CROSS) == Menu::Action::None && !m.open()); // Options closes.
     m.show(); m.input(NUVIO_BTN_CROSS);

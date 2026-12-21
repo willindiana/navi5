@@ -355,25 +355,37 @@ void fanart_metadata()
         ]})json", {}};
     };
     assert(std::string(fanart::project_key()) == "fixture-key");
-    assert(fanart::artist_background(mbid, "fixture-key", "", send) == "https://assets.fanart.tv/high.jpg");
+    { const auto found = fanart::artist_background(mbid, "fixture-key", "", send);
+      assert(found.outcome == fanart::Outcome::Found && found.url == "https://assets.fanart.tv/high.jpg"); }
     assert(calls == 1);
     for (const auto &id : {"", "not-an-mbid", "123e4567-e89b-12d3-a456-42661417400g", "123e4567-e89b-12d3-a456-426614174000/extra"})
-        assert(fanart::artist_background(id, "fixture-key", "", send).empty());
+        assert(fanart::artist_background(id, "fixture-key", "", send).outcome == fanart::Outcome::None);
     for (const auto &key : std::vector<std::string>{"", "bad key", "bad\r\nkey", std::string(129, 'x')})
-        assert(fanart::artist_background(mbid, key, "", send).empty());
+        assert(fanart::artist_background(mbid, key, "", send).outcome == fanart::Outcome::None);
     assert(calls == 1);
-    assert(fanart::artist_background(mbid, "fixture-key", "", {}).empty());
+    assert(fanart::artist_background(mbid, "fixture-key", "", {}).outcome == fanart::Outcome::None);
     auto response = [&](int status, const std::string &body) {
         return subsonic::HttpResponse{status, body, {}};
     };
-    auto failing = [&](const std::string &, const std::string &, const std::vector<std::string> &, const std::string &) {
-        return response(404, "not found");
+    // 404 and answers without a usable 16:9 image are final; everything else is retried later.
+    auto status = [&](int code) {
+        return [&, code](const std::string &, const std::string &, const std::vector<std::string> &, const std::string &) {
+            return response(code, "{}");
+        };
     };
-    assert(fanart::artist_background(mbid, "fixture-key", "", failing).empty());
+    assert(fanart::artist_background(mbid, "fixture-key", "", status(404)).outcome == fanart::Outcome::None);
+    assert(fanart::artist_background(mbid, "fixture-key", "", status(200)).outcome == fanart::Outcome::None);
+    for (int code : {0, 401, 403, 429, 500, 503})
+        assert(fanart::artist_background(mbid, "fixture-key", "", status(code)).outcome == fanart::Outcome::Retry);
+    auto transport = [&](const std::string &, const std::string &, const std::vector<std::string> &, const std::string &) {
+        return subsonic::HttpResponse{0, "", "HTTP transport failed", subsonic::LoginFailure::Timeout};
+    };
+    assert(fanart::artist_background(mbid, "fixture-key", "", transport).outcome == fanart::Outcome::Retry);
+    assert(fanart::available());
     auto malformed = [&](const std::string &, const std::string &, const std::vector<std::string> &, const std::string &) {
         return response(200, "not JSON");
     };
-    assert(fanart::artist_background(mbid, "fixture-key", "", malformed).empty());
+    assert(fanart::artist_background(mbid, "fixture-key", "", malformed).outcome == fanart::Outcome::None);
     // A personal key rides along as client-key (fanart.tv terms); a malformed one is never sent.
     auto with_client = [&](const std::string &method, const std::string &url,
                            const std::vector<std::string> &headers, const std::string &body) {
@@ -382,14 +394,14 @@ void fanart_metadata()
         assert(headers == std::vector<std::string>({"api-key: fixture-key", "client-key: personal-fixture"}));
         return response(200, R"json({"artistbackground":[{"url":"http://assets.fanart.tv/backdrop.jpg","width":"1920","height":"1080","likes":"1"}]})json");
     };
-    assert(fanart::artist_background(mbid, "fixture-key", "personal-fixture", with_client) == "https://assets.fanart.tv/backdrop.jpg");
+    assert(fanart::artist_background(mbid, "fixture-key", "personal-fixture", with_client).url == "https://assets.fanart.tv/backdrop.jpg");
     auto malformed_client = [&](const std::string &, const std::string &,
                                 const std::vector<std::string> &headers, const std::string &) {
         ++calls;
         assert(headers == std::vector<std::string>{"api-key: fixture-key"});
         return response(200, R"json({"artistbackground":[{"url":"http://assets.fanart.tv/backdrop.jpg","width":"1920","height":"1080","likes":"1"}]})json");
     };
-    assert(fanart::artist_background(mbid, "fixture-key", "bad client key", malformed_client) == "https://assets.fanart.tv/backdrop.jpg");
+    assert(fanart::artist_background(mbid, "fixture-key", "bad client key", malformed_client).url == "https://assets.fanart.tv/backdrop.jpg");
 }
 void portrait_worker()
 {
@@ -441,6 +453,64 @@ void portrait_worker()
     box->reset(); gate.release();
     std::this_thread::sleep_for(std::chrono::milliseconds(150));
     { std::lock_guard<std::mutex> l(box->mutex); assert(box->portrait_url.empty() && box->backdrop_url.empty()); box->quit = true; box->wake.notify_one(); box->browse_wake.notify_one(); }
+}
+// fanart.tv never holds back or removes the server's artwork: the portrait shows while
+// the lookup runs, failures keep it, transient failures retry after a back-off, and
+// final answers (found, 404) are never asked again.
+void fanart_failover_worker()
+{
+    auto box = std::make_shared<Mailbox>();
+    auto player = std::make_shared<FakePlayer>();
+    static Gate gate;
+    std::atomic<int> fanart_requests{0}, code{503};
+    auto http = [&](const std::string &url) {
+        if (url.find("getArtistInfo2?") == std::string::npos)
+            return subsonic::HttpResponse{200, R"({"subsonic-response":{"status":"ok"}})", {}};
+        return subsonic::HttpResponse{200, R"({"subsonic-response":{"status":"ok","artistInfo2":{"musicBrainzId":"123e4567-e89b-12d3-a456-426614174000","mediumImageUrl":"https://example.invalid/portrait.jpg"}}})", {}};
+    };
+    auto fanart_send = [&](const std::string &, const std::string &, const std::vector<std::string> &, const std::string &) {
+        ++fanart_requests; gate.pass();
+        if (code == 200)
+            return subsonic::HttpResponse{200, R"json({"artistbackground":[{"url":"https://assets.fanart.tv/wide.jpg","width":1920,"height":1080,"likes":1}]})json", {}};
+        if (code == 0) return subsonic::HttpResponse{0, "", "HTTP transport failed", subsonic::LoginFailure::Timeout};
+        return subsonic::HttpResponse{code, "{}", {}};
+    };
+    const auto backoff = std::chrono::milliseconds(200);   // doubles per failure: 200, 400, 800, 1600 ms
+    assert(start_worker(box, http, player, {}, fanart_send, backoff));
+    Command login; login.kind = Command::Login; login.generation = box->reset();
+    login.server = "https://example.invalid"; login.username = login.password = "fixture";
+    assert(box->send(login));
+    assert(eventually([&] { std::lock_guard<std::mutex> l(box->mutex); return bool(box->browse_client); }));
+    { std::lock_guard<std::mutex> l(box->mutex); ++box->playback_revision; }
+    auto art = [&] { std::lock_guard<std::mutex> l(box->mutex); return std::make_pair(box->portrait_url, box->backdrop_url); };
+    // The portrait is published before the (blocked) fanart.tv lookup returns.
+    gate.arm();
+    { std::lock_guard<std::mutex> l(box->mutex); box->artist_id = "slow"; }
+    gate.wait_entered();
+    assert(eventually([&] { return art() == std::make_pair(std::string("https://example.invalid/portrait.jpg"), std::string()); }));
+    gate.release();
+    // 503: the portrait stays, and nobody asks again until the back-off ends.
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    assert(fanart_requests == 1 && art().first == "https://example.invalid/portrait.jpg" && art().second.empty());
+    // Every transient failure (no response, key rejected, rate limit, server error) backs off.
+    for (int failing : {0, 401, 429}) {
+        code = failing;
+        const int before = fanart_requests;
+        assert(eventually([&] { return fanart_requests == before + 1; }));
+        assert(art().first == "https://example.invalid/portrait.jpg" && art().second.empty());
+    }
+    // Recovery: the retry finds the image and it replaces the portrait; then no more requests.
+    code = 200;
+    assert(eventually([&] { return art().second == "https://assets.fanart.tv/wide.jpg"; }));
+    const int found = fanart_requests;
+    std::this_thread::sleep_for(backoff * 2); assert(fanart_requests == found);
+    // 404 is final for that artist: one request, portrait only, never retried.
+    code = 404;
+    { std::lock_guard<std::mutex> l(box->mutex); box->artist_id = "none"; box->portrait_url.clear(); box->backdrop_url.clear(); }
+    assert(eventually([&] { return fanart_requests == found + 1; }));
+    std::this_thread::sleep_for(backoff * 2);
+    assert(fanart_requests == found + 1 && art().first == "https://example.invalid/portrait.jpg" && art().second.empty());
+    { std::lock_guard<std::mutex> l(box->mutex); box->quit = true; box->wake.notify_one(); box->browse_wake.notify_one(); }
 }
 void artist_queue()
 {
@@ -1640,6 +1710,7 @@ int main()
     playback_snapshot();
     fanart_metadata();
     portrait_worker();
+    fanart_failover_worker();
     artist_queue();
     history_worker();
     worker_races();

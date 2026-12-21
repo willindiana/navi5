@@ -17,10 +17,10 @@ constexpr int request_timeout_s = 30;
 /* Console: jf_http_avio.cpp; host: tests/host/jf_http_curl.cpp.
  * No logging: URL contains credentials. Client receives generic transport
  * errors rather than forwarding diagnostics that might contain the URL. */
-inline HttpResponse http_send_jf(const std::string &method, const std::string &url,
-                                const std::vector<std::string> &headers, const std::string &body)
+inline HttpResponse http_send_jf_within(int timeout_s, const std::string &method, const std::string &url,
+                                       const std::vector<std::string> &headers, const std::string &body)
 {
-    const auto r = jf::http_request(method, url, headers, body, request_timeout_s);
+    const auto r = jf::http_request(method, url, headers, body, timeout_s);
     LoginFailure failure = LoginFailure::None;
     switch (r.failure) {
     case jf::TransportFailure::None: break;
@@ -35,6 +35,12 @@ inline HttpResponse http_send_jf(const std::string &method, const std::string &u
     case jf::TransportFailure::Other: failure = LoginFailure::Transport; break;
     }
     return {r.status, r.body, r.error.empty() ? "" : "HTTP transport failed", failure};
+}
+
+inline HttpResponse http_send_jf(const std::string &method, const std::string &url,
+                                const std::vector<std::string> &headers, const std::string &body)
+{
+    return http_send_jf_within(request_timeout_s, method, url, headers, body);
 }
 
 /* A server waking from idle can take longer than one request's timeout:

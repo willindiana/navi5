@@ -5,6 +5,7 @@
  */
 #include "app/i18n.h"
 #include "app/smoke_session.h"
+#include "app/fanart.h"
 #include "app/spawn.h"
 #include "app/pairing_flow.h"
 #include "app/saved_login.h"
@@ -202,7 +203,9 @@ int main()
 
     using namespace app::smoke;
     auto mailbox = std::make_shared<Mailbox>();
-    const bool worker = start_worker(mailbox, subsonic::http_get_jf, {}, subsonic::http_send_jf);
+    const bool worker = start_worker(mailbox, subsonic::http_get_jf, {}, subsonic::http_send_jf,
+        [](const std::string &method, const std::string &url, const std::vector<std::string> &headers,
+           const std::string &body) { return subsonic::http_send_jf_within(app::fanart::request_timeout_s, method, url, headers, body); });
     uint64_t generation = mailbox->reset();
     {
         std::lock_guard<std::mutex> g(mailbox->mutex);
@@ -247,6 +250,7 @@ int main()
     bool login_screen_was = false, qr_wanted = false, qr_needed_was = false;
     bool show_password = false;
     ui::OptionsMenu menu;
+    menu.fanart_row = app::fanart::available();   // the personal key does nothing without a project key
     ui::QueueView queue_view;
     bool logout_forget = false; // Logout during an unfinished Save: forget right after it.
     uint64_t enqueue_serial = 0;
@@ -613,8 +617,9 @@ int main()
                 const ui::OptionsMenu::Action action = menu.input(pressed);
                 if (action == ui::OptionsMenu::Action::Logout) logout();
                 else if (action == ui::OptionsMenu::Action::FanartKey) {
-                    ime::request(ime::Kind::Text, T("Fanart.tv personlig API-nøkkel"),
-                                 settings::get().local.fanart_personal_key, [&](const std::string &value) {
+                    // Masked and never pre-filled: the key stays off screenshots, streams and Remote Play.
+                    const bool key_set = !settings::get().local.fanart_personal_key.empty();
+                    ime::request(ime::Kind::Password, T("Fanart.tv personlig API-nøkkel"), "", [&](const std::string &value) {
                         const auto b = value.find_first_not_of(" \t\r\n");
                         const auto e = value.find_last_not_of(" \t\r\n");
                         const std::string key = b == std::string::npos ? "" : value.substr(b, e - b + 1);
@@ -636,7 +641,7 @@ int main()
                             toast = key.empty() ? T("Fanart.tv-nøkkel fjernet") : T("Fanart.tv-nøkkel lagret");
                         }
                         toast_until = art::now() + 4;
-                    }, T("Valgfri, fra fanart.tv"));
+                    }, key_set ? T("La stå tomt for å fjerne nøkkelen") : T("Valgfri, fra fanart.tv"));
                 }
                 pressed = 0;
             }
@@ -799,12 +804,18 @@ int main()
             }
             if (menu.state == ui::OptionsMenu::State::Menu) {
                 // Drops down under the header gear (x 1744..1820).
-                ui::glass_panel({1400, 146, 420, 256}, 28);
+                ui::glass_panel({1400, 146, 420, 28.f + menu.rows() * 76}, 28);
                 bool moving = false;
-                menu_drop.to({1414, 160.f + menu.row * 76, 392, 76}, menu.row); menu_drop.draw(dt, 1, &moving, 20);
-                gfx::text(1446, 210, T("Om Navi5"), {gfx::SemiBold, 30, 330}, ui::kText);
-                gfx::text(1446, 286, T("Fanart.tv-nøkkel"), {gfx::SemiBold, 30, 330}, ui::kText);
-                gfx::text(1446, 362, T("Logg ut"), {gfx::SemiBold, 30, 330}, ui::kText);
+                menu_drop.to({1414, 160.f + menu.slot(menu.row) * 76, 392, 76}, menu.row); menu_drop.draw(dt, 1, &moving, 20);
+                const auto row_y = [&](int row) { return 210.f + menu.slot(row) * 76; };
+                gfx::text(1446, row_y(ui::OptionsMenu::RowAbout), T("Om Navi5"), {gfx::SemiBold, 30, 330}, ui::kText);
+                if (menu.fanart_row) {
+                    const float y = row_y(ui::OptionsMenu::RowFanartKey);
+                    gfx::text(1446, y, T("Fanart.tv-nøkkel"), {gfx::SemiBold, 30, 250}, ui::kText);
+                    if (!settings::get().local.fanart_personal_key.empty())
+                        gfx::text(1790, y, T("Satt"), {gfx::Medium, 24, 90}, ui::kText2, 2);
+                }
+                gfx::text(1446, row_y(ui::OptionsMenu::RowLogout), T("Logg ut"), {gfx::SemiBold, 30, 330}, ui::kText);
             } else if (menu.state == ui::OptionsMenu::State::About) {
                 gfx::fill({0, 0, gfx::W, gfx::H}, 0xa0000000);
                 ui::glass_panel({560, 310, 800, 470}, 40);

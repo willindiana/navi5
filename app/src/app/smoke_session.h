@@ -162,6 +162,10 @@ struct PlaybackSnapshot {
 // Optional injected player for host worker regression tests; worker owns lifetime.
 // With `send`, a password login to a server that can issue API keys swaps to a
 // freshly issued key (subsonic/api_key.h); without it passwords are never upgraded.
+// `fanart_send` carries the optional fanart.tv lookups (default: `send`), with a
+// back-off after a failed lookup that starts at `fanart_backoff`.
 bool start_worker(const std::shared_ptr<Mailbox> &, subsonic::HttpGet,
-                  std::shared_ptr<AudioPlayer> player = {}, subsonic::HttpSend send = {});
+                  std::shared_ptr<AudioPlayer> player = {}, subsonic::HttpSend send = {},
+                  subsonic::HttpSend fanart_send = {},
+                  std::chrono::milliseconds fanart_backoff = std::chrono::minutes(1));
 } // namespace app::smoke

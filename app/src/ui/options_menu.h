@@ -13,6 +13,9 @@ struct OptionsMenu {
     enum Row { RowAbout = 0, RowFanartKey = 1, RowLogout = 2, RowCount = 3 };
     State state = State::Closed;
     int row = RowAbout;
+    bool fanart_row = true;   // false in builds without a Fanart.tv project key: the row is hidden
+    int rows() const { return fanart_row ? RowCount : RowCount - 1; }
+    int slot(int r) const { return !fanart_row && r > RowFanartKey ? r - 1 : r; }   // drawn position
     bool open() const { return state != State::Closed; }
     void show() { state = State::Menu; row = RowAbout; }
     void close() { state = State::Closed; }
@@ -25,8 +28,11 @@ struct OptionsMenu {
             return Action::None;
         }
         if (state == State::Menu) {
-            if ((pressed & NUVIO_BTN_UP) && !(pressed & NUVIO_BTN_DOWN) && row > 0) --row;
-            else if ((pressed & NUVIO_BTN_DOWN) && !(pressed & NUVIO_BTN_UP) && row < RowCount - 1) ++row;
+            if ((pressed & NUVIO_BTN_UP) && !(pressed & NUVIO_BTN_DOWN) && row > 0) {
+                if (--row == RowFanartKey && !fanart_row) --row;
+            } else if ((pressed & NUVIO_BTN_DOWN) && !(pressed & NUVIO_BTN_UP) && row < RowCount - 1) {
+                if (++row == RowFanartKey && !fanart_row) ++row;
+            }
         }
         if (!(pressed & NUVIO_BTN_CROSS)) return Action::None;
         switch (state) {

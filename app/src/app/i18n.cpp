@@ -80,6 +80,7 @@ const std::unordered_map<std::string, const char *> &english_table()
         {"Fanart.tv personlig API-nøkkel", "Fanart.tv personal API key"},
         {"Fanart.tv-nøkkel lagret", "Fanart.tv key saved"}, {"Fanart.tv-nøkkel fjernet", "Fanart.tv key removed"},
         {"Ugyldig Fanart.tv-nøkkel", "Invalid Fanart.tv key"}, {"Valgfri, fra fanart.tv", "Optional, from fanart.tv"},
+        {"La stå tomt for å fjerne nøkkelen", "Leave empty to remove the key"}, {"Satt", "Set"},
         {"Bredformat-bilder: fanart.tv", "Widescreen images: fanart.tv"},
         {"Logge ut?", "Log out?"},
         {"Avspillingen stopper og lagret innlogging slettes fra konsollen. API-nøkkelen er fortsatt gyldig på serveren til du sletter spilleren «Navi5 (PS5)» i Navidrome. Navi5 har ikke lenger passordet og kan ikke tilbakekalle den.", "Playback stops and the saved login is deleted from the console. The API key stays valid on the server until you delete the \"Navi5 (PS5)\" player in Navidrome. Navi5 no longer has the password and cannot revoke it."},

@@ -75,9 +75,10 @@ std::string asset_url(std::string url)
 } // namespace
 
 const char *project_key() { return NAVI5_FANART_PROJECT_KEY; }
+bool available() { return valid_key(project_key()); }
 
-std::string artist_background(const std::string &music_brainz_id, const std::string &key,
-                              const std::string &personal_key, const subsonic::HttpSend &send)
+Lookup artist_background(const std::string &music_brainz_id, const std::string &key,
+                         const std::string &personal_key, const subsonic::HttpSend &send)
 {
     if (!valid_mbid(music_brainz_id) || !valid_key(key) || !send) return {};
     std::vector<std::string> headers{"api-key: " + key};
@@ -85,7 +86,13 @@ std::string artist_background(const std::string &music_brainz_id, const std::str
         headers.emplace_back("client-key: " + personal_key);
     const subsonic::HttpResponse response = send("GET", "https://webservice.fanart.tv/v3.2/music/" + music_brainz_id,
                                                  headers, "");
-    if (!response.ok() || response.failure != subsonic::LoginFailure::None || !response.error.empty()) return {};
+    // 404: fanart.tv has nothing for this artist, a final answer. Anything else
+    // that is not a clean 2xx (no response, 401/403 key trouble, 429, 5xx) is
+    // retried later; the caller keeps showing the existing artwork meanwhile.
+    if (response.failure == subsonic::LoginFailure::None && response.error.empty() && response.status == 404)
+        return {};
+    if (!response.ok() || response.failure != subsonic::LoginFailure::None || !response.error.empty())
+        return {Outcome::Retry, {}};
     std::unique_ptr<cJSON, decltype(&cJSON_Delete)> root(cJSON_ParseWithLength(response.body.data(), response.body.size()), &cJSON_Delete);
     const cJSON *images = cJSON_GetObjectItemCaseSensitive(root.get(), "artistbackground");
     if (!cJSON_IsArray(images)) return {};
@@ -104,7 +111,8 @@ std::string artist_background(const std::string &music_brainz_id, const std::str
             best_url = std::move(candidate);
         }
     }
-    return best_url;
+    if (best_url.empty()) return {};
+    return {Outcome::Found, std::move(best_url)};
 }
 
 } // namespace app::fanart

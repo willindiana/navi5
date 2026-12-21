@@ -731,6 +731,8 @@ void draw_music_player(const PlaybackPresentation &p, int focus, float controls_
                        float dt, Drop &transport_drop)
 {
     gfx::fill({0, 0, gfx::W, gfx::H}, 0xff15131b);
+    // fanart.tv never blanks the screen: while its image loads the blurred cover below
+    // shows (no second fetch), and a failed image falls back to the server's portrait.
     const gfx::Texture *photo = art::get(p.backdrop, 1920, 1080);
     if (!photo && (p.backdrop.empty() || art::failed(p.backdrop)))
         photo = art::get(p.portrait, 1920, 1080);
