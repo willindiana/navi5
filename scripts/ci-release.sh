@@ -12,6 +12,15 @@ checks_only=0
 case "${1:-}" in --checks-only) checks_only=1 ;; '') ;; *) echo "usage: $0 [--checks-only]" >&2; exit 2 ;; esac
 [[ -z "$(git status --porcelain --untracked-files=normal)" ]] || { echo 'Commit reviewed source first' >&2; exit 1; }
 [[ ! -e app/build && ! -e build/ci-release && ! -e build/ci-delivery && ! -e build/ci-source && ! -e build/ci-sdk && ! -e build/ci-ffmpeg && ! -e build/ci-modified-fribidi && ! -e build/recipient-relink.tar && ! -e build/recipient-verification ]] || { echo 'Fresh build directories required; preserve previous artifacts elsewhere' >&2; exit 1; }
+# Fanart.tv project key: only as a file, handed to build.sh alone (docs/CI_RELEASE.md).
+# The published release (NAVI5_REQUIRE_FANART_KEY=1) refuses to start without one;
+# validation builds stay keyless.
+[[ -z "${NAVI5_FANART_PROJECT_KEY:-}" ]] || { echo 'Pass the Fanart.tv key as NAVI5_FANART_PROJECT_KEY_FILE' >&2; exit 1; }
+fanart_key_file="${NAVI5_FANART_PROJECT_KEY_FILE:-}"
+unset NAVI5_FANART_PROJECT_KEY_FILE
+if [[ "${NAVI5_REQUIRE_FANART_KEY:-0}" == 1 ]]; then
+    bash app/scripts/validate-fanart-key.sh --require --offline ${fanart_key_file:+"$fanart_key_file"}
+fi
 # Never inherit local development destinations, overrides or remote logging.
 unset JELLY5_REMOTE_LOG JELLY5_LOG_HOST JELLY5_LOG_PORT NUVIO_BUILD_IMAGE EVO_ROOT JELLY5_AV1_PREFIX
 export NAVI5_DEV_TOOLS=0 JELLY5_AV1=1
@@ -59,7 +68,7 @@ export PS5_PAYLOAD_SDK="$ROOT/build/ci-sdk"
 export PATH="$PS5_PAYLOAD_SDK/bin:$PATH"
 python3 -B scripts/test-ci-staging.py "$PS5_PAYLOAD_SDK"
 revision="$(git rev-parse HEAD)"
-(cd app && bash scripts/build.sh --release)
+(cd app && NAVI5_FANART_PROJECT_KEY_FILE="$fanart_key_file" bash scripts/build.sh --release)
 [[ "$revision" == "$(git rev-parse HEAD)" && -z "$(git status --porcelain --untracked-files=normal)" ]] || { echo 'Source changed during build' >&2; exit 1; }
 printf '%s\n' "$revision" > app/build/source-revision.txt
 python3 scripts/check-ci-release.py

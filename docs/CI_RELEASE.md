@@ -145,7 +145,42 @@ Repository settings this relies on:
   `release:major|minor|patch|skip`, Actions enabled, a push mirror to GitHub.
 - GitHub: `master` and tags only receive the mirror (no force pushes or
   deletion of `master`), environment `release` with the owner as required
-  reviewer and deployments limited to `v*` tags.
+  reviewer and deployments limited to `v*` tags; repository secret
+  `NAVI5_FANART_PROJECT_KEY` (below).
+
+### Fanart.tv project key
+
+Release builds carry Navi5's fanart.tv **project key**, which identifies the app
+to fanart.tv for the widescreen artist backgrounds. Like every key compiled into
+a distributed client it is **public by design**: it is a plain string in the
+release binary, and `fanart.o` inside the relink archive in the published
+third-party source tarball carries it too. Finding it there is expected, not a
+leak. It grants no access beyond fanart.tv's public artwork API. Users may add
+their own personal key in the app, which is sent as `client-key`.
+
+- **Where it lives**: the GitHub repository secret `NAVI5_FANART_PROJECT_KEY`.
+  For local builds, keep it in a file outside the repository (mode `600`, the
+  bare key only) and pass `NAVI5_FANART_PROJECT_KEY_FILE=<file>` to
+  `app/scripts/build.sh` (`NAVI5_FANART_PROJECT_KEY` also works).
+  `build.sh` resolves the key once and hands it to the two key scripts as a file.
+  It is written to the ignored `app/build/generated/fanart_project_key.h` and never
+  reaches logs, the environment of the rest of the build or a command line.
+- **Builds**: DEV and pull-request builds may be keyless; the app then skips
+  fanart.tv and hides the key setting. `release.yml` writes the secret to a `0600`
+  file in its own step, which fails when the secret is missing or empty, and the
+  release build requires a key (`NAVI5_REQUIRE_FANART_KEY=1`). A malformed key, or
+  one fanart.tv rejects (401/403), fails the build. When fanart.tv is down or
+  slow, the build retries once and then only warns, so an outage never blocks a
+  release.
+- **Rotation**: create a new project key at fanart.tv, update the secret and
+  your local file, and ship a release. Installed releases keep sending the old
+  key until it is revoked. After that they show the server's own artwork (artist
+  portrait or blurred cover) instead of widescreen backgrounds; nothing else
+  breaks. Revoke the old key once the new release is out, or at once if it is
+  being abused.
+- **At run time** the lookup is optional decoration. It has a 5-second
+  timeout, the server's artwork shows first and stays when fanart.tv fails, and
+  failures back off (from one minute, doubling) before anyone asks again.
 
 ## Read-only deployed store verification
 

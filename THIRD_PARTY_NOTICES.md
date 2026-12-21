@@ -77,11 +77,14 @@ time from [fanart.tv](https://fanart.tv) through its documented v3.2 API,
 keyed by the artist's MusicBrainz ID. Those images and their metadata remain
 the work of fanart.tv and its contributors; they are not bundled in, shipped
 with or redistributed by this repository. Navi5 is non-commercial free
-software and keeps request volume minimal: at most one metadata lookup per
-artist per account, with results and misses cached in a bounded per-account
-cache. Users can enter their own fanart.tv personal API key in the app (the
-gear menu), which is sent as `client-key` alongside the project key. See
-[fanart.tv](https://fanart.tv) for the source and terms of the artwork.
+software and keeps request volume low: lookups happen only for the artist
+that is playing, results and "no artwork" answers are kept in a small
+per-session cache, and failed lookups back off before anyone asks again. The
+fanart.tv project key in release builds identifies the app and is public by
+design (see [docs/CI_RELEASE.md](docs/CI_RELEASE.md)). Users can enter their own
+fanart.tv personal API key in the app (the gear menu), which is sent as
+`client-key` alongside the project key. See [fanart.tv](https://fanart.tv) for
+the source and terms of the artwork.
 
 ## Fonts (bundled in the program)
 

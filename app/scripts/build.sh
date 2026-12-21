@@ -35,14 +35,22 @@ APP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 NUVIO_ROOT="$(cd "${APP_ROOT}/.." && pwd)"
 EVO_ROOT="${EVO_ROOT:-${NUVIO_ROOT}/toolkit}"   # native-app toolkit (vendored)
 IMAGE="${NUVIO_BUILD_IMAGE:-}"
-# A local key file also works for container builds without putting the key on a command line.
-if [[ -n "${NAVI5_FANART_PROJECT_KEY_FILE:-}" && -z "${NAVI5_FANART_PROJECT_KEY:-}" ]]; then
+# Fanart.tv project key (docs/CI_RELEASE.md): NAVI5_FANART_PROJECT_KEY_FILE (preferred)
+# or NAVI5_FANART_PROJECT_KEY. Resolved here, once, into a 0600 file that only the
+# two key scripts read; neither variable reaches the rest of the build.
+FANART_KEY_FILE=""
+if [[ -n "${NAVI5_FANART_PROJECT_KEY:-}" ]]; then
+    [[ -z "${NAVI5_FANART_PROJECT_KEY_FILE:-}" ]] || { echo "ERROR: Use only one Fanart.tv key source" >&2; exit 1; }
+    FANART_KEY_FILE="$(umask 077; mktemp "${TMPDIR:-/tmp}/navi5-fanart.XXXXXX")"
+    trap 'rm -f "${FANART_KEY_FILE}"' EXIT
+    printf '%s' "${NAVI5_FANART_PROJECT_KEY}" > "${FANART_KEY_FILE}"
+elif [[ -n "${NAVI5_FANART_PROJECT_KEY_FILE:-}" ]]; then
     [[ -f "${NAVI5_FANART_PROJECT_KEY_FILE}" && -r "${NAVI5_FANART_PROJECT_KEY_FILE}" ]] || {
         echo "ERROR: Fanart.tv key file is missing or unreadable" >&2; exit 1;
     }
-    export NAVI5_FANART_PROJECT_KEY="$(<"${NAVI5_FANART_PROJECT_KEY_FILE}")"
-    unset NAVI5_FANART_PROJECT_KEY_FILE
+    FANART_KEY_FILE="${NAVI5_FANART_PROJECT_KEY_FILE}"
 fi
+unset NAVI5_FANART_PROJECT_KEY NAVI5_FANART_PROJECT_KEY_FILE
 
 FFPFSC=0; RELEASE=0
 for arg in "$@"; do
@@ -58,13 +66,18 @@ done
 # Builds with the PS5 Payload SDK on this machine (PS5_PAYLOAD_SDK). Set
 # NUVIO_BUILD_IMAGE to run the same build inside a container image that ships it.
 if [[ -n "${NUVIO_BUILD_IMAGE:-}" && ! -f /etc/profile.d/ps5-sdk.sh ]]; then
-    exec docker run --rm --platform linux/amd64 \
+    key_mount=()
+    [[ -z "${FANART_KEY_FILE}" ]] || key_mount=(-v "${FANART_KEY_FILE}:/run/navi5-fanart-key:ro"
+                                                -e NAVI5_FANART_PROJECT_KEY_FILE=/run/navi5-fanart-key)
+    # Not exec: the EXIT trap removes a temporary key file afterwards.
+    docker run --rm --platform linux/amd64 \
         -v "${NUVIO_ROOT}:/nuvio" \
         -v evoplayer_ps5_sdk:/opt/ps5-payload-sdk \
         -v evoplayer_ccache:/ccache -e CCACHE_DIR=/ccache \
-        -e NAVI5_FANART_PROJECT_KEY \
+        ${key_mount[@]+"${key_mount[@]}"} \
         -w /nuvio/app "${IMAGE}" \
         bash -lc "./scripts/build.sh $*"
+    exit 0
 fi
 
 log()  { echo "==> $*"; }
@@ -137,9 +150,9 @@ TITLE_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tit
 (( RELEASE )) || TITLE_ID="$(python3 "${NUVIO_ROOT}/scripts/check-smoke-package.py" --dev-title-id)"
 APPDIR="${BUILD}/app/${TITLE_ID}"
 mkdir -p "${BUILD}/obj" "${BUILD}/host" "${BUILD}/stubs"
-bash "${APP_ROOT}/scripts/write-fanart-key.sh" "${BUILD}/generated/fanart_project_key.h"
 # A configured key must be good before it is baked into the image; keyless builds skip this.
-bash "${APP_ROOT}/scripts/validate-fanart-key.sh"
+bash "${APP_ROOT}/scripts/validate-fanart-key.sh" ${FANART_KEY_FILE:+"${FANART_KEY_FILE}"}
+bash "${APP_ROOT}/scripts/write-fanart-key.sh" "${BUILD}/generated/fanart_project_key.h" ${FANART_KEY_FILE:+"${FANART_KEY_FILE}"}
 
 # --- Host converter + runtime shim ---------------------------------------------
 log "native-app tools"

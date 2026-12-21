@@ -66,11 +66,20 @@ jobs:
         with:
           path: toolchain
           key: ${{ steps.key.outputs.key }}
+      # The Fanart.tv project key ships inside the binary and is public by design
+      # (docs/CI_RELEASE.md). Only this step sees the secret; the build gets a 0600 file.
+      - name: Fanart.tv project key
+        env:
+          NAVI5_FANART_PROJECT_KEY: ${{ secrets.NAVI5_FANART_PROJECT_KEY }}
+        run: |
+          [[ -n "${NAVI5_FANART_PROJECT_KEY}" ]] || { echo '::error::Release builds require the NAVI5_FANART_PROJECT_KEY repository secret'; exit 1; }
+          (umask 077; printf '%s' "${NAVI5_FANART_PROJECT_KEY}" > "${RUNNER_TEMP}/fanart-project-key")
       - name: Build and enforce source delivery gate
         env:
           LLVM_CONFIG: llvm-config-18
           NAVI5_CONTENT_VERSION: ${{ needs.plan.outputs.version }}
-          NAVI5_FANART_PROJECT_KEY: ${{ secrets.NAVI5_FANART_PROJECT_KEY }}
+          NAVI5_FANART_PROJECT_KEY_FILE: ${{ runner.temp }}/fanart-project-key
+          NAVI5_REQUIRE_FANART_KEY: '1'
         run: bash scripts/ci-release.sh
       - name: Expect exactly the install ZIP and the source tar.gz
         env:

@@ -3,8 +3,8 @@
 """Every workflow: no pull_request_target or tag triggers, read-only contents for
 pull-request workflows, actions pinned to a commit, checkout without persisted
 credentials, a job timeout, and no secrets except the shared package token
-(Forgejo only, for the CI image registry login) and the optional Fanart.tv project
-key (GitHub release build only). Pull requests live on Forgejo, so the PR checks
+(Forgejo only, for the CI image registry login) and the Fanart.tv project key
+(GitHub release build only, required there). Pull requests live on Forgejo, so the PR checks
 are Forgejo workflows; GitHub is a push mirror and runs no PR workflows."""
 from pathlib import Path
 import re
@@ -91,7 +91,20 @@ require("NAVI5_CONTENT_VERSION: ${{ needs.plan.outputs.version }}" in jobs.get("
         "release.yml: build must stamp the tag's version")
 fanart_key = "NAVI5_FANART_PROJECT_KEY: ${{ secrets.NAVI5_FANART_PROJECT_KEY }}"
 require(jobs.get("build", "").count(fanart_key) == 1 and release.count(fanart_key) == 1,
-        "release.yml: optional Fanart.tv project key belongs only in the release build")
+        "release.yml: the Fanart.tv project key belongs only in the release build")
+# The secret lives in one step that writes a 0600 file; the build step gets only that
+# file and must require a key, so a missing secret can never ship a keyless release.
+build_steps = re.split(r"\n      - ", jobs.get("build", ""))
+key_steps = [step for step in build_steps if fanart_key in step]
+require(len(key_steps) == 1 and "ci-release.sh" not in key_steps[0] and "umask 077" in key_steps[0]
+        and "RUNNER_TEMP" in key_steps[0] and "exit 1" in key_steps[0],
+        "release.yml: the Fanart.tv secret must stay in its own step, which fails when empty and writes a 0600 file")
+ci_steps = [step for step in build_steps if "run: bash scripts/ci-release.sh" in step]
+require(len(ci_steps) == 1 and "NAVI5_FANART_PROJECT_KEY_FILE: ${{ runner.temp }}/fanart-project-key" in ci_steps[0]
+        and "NAVI5_REQUIRE_FANART_KEY: '1'" in ci_steps[0],
+        "release.yml: the release build must take the key file and require a key")
+require(build_steps.index(key_steps[0]) < build_steps.index(ci_steps[0]) if key_steps and ci_steps else False,
+        "release.yml: write the Fanart.tv key file before the build")
 require(".tar.gz" in jobs.get("publish", "") and len(re.findall(r'\.zip"', jobs.get("publish", ""))) == 1,
         "release.yml: publish exactly one .zip (the install ZIP) beside the source tar.gz")
 require(not re.search(r"--clobber|delete|--force|-f\b|--target|git push", release), "release.yml: never create, move or replace tags, releases or assets")
