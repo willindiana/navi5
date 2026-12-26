@@ -48,6 +48,13 @@ on the console. Use Forget before handing the console to someone else.
 Report version, firmware/loader, steps and sanitized diagnostics; never post
 credentials, QR codes, server URLs, private library metadata or raw captures.
 
+## Running the app on a Mac
+
+`python3 tools/host-app/run.py` runs the real app in a window with a made-up
+library, for quick work on screens and navigation; see
+[tools/host-app/README.md](../tools/host-app/README.md). It does not replace the
+PS5 test.
+
 ## Controller reference
 
 | Input | Action |
