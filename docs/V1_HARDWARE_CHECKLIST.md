@@ -210,6 +210,13 @@ middle lands there, and the next song follows without a click.
 
 ## 9c. Songs that cannot be played
 
+- [ ] R A format only the server can read (Monkey's Audio, DSD, Musepack): it plays
+  after a short wait, shows the right length, and seeks forward, back and near the
+  end land right. In Navidrome's activity it shows as converted to FLAC.
+- [ ] Pause such a song for five minutes, resume: it goes on where it stopped.
+- [ ] Two such songs in a row, and one after a normal song: no gap. Playing one of
+  them again starts without the first wait.
+- [ ] Previous after three seconds restarts it; past the middle it gains one play.
 - [ ] R A text file renamed to `.mp3` in the middle of an album: the song before it
   plays to its end, "Can't be played, skipped: <title>" shows top right, the next
   song starts. Previous goes back to it and it is skipped again.

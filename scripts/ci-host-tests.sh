@@ -54,6 +54,7 @@ step gapless           bash app/tests/host/gapless.sh
 step seek              bash app/tests/host/seek.sh
 step seek_integrity    bash app/tests/host/seek_integrity.sh
 step playback_audio    bash app/tests/host/playback_audio.sh
+step fallback          bash app/tests/host/fallback.sh
 step tag_source        python3 -B scripts/test-verify-tag-source.py
 if (( ${#failed[@]} )); then
     echo "FAILED: ${failed[*]}" >&2

@@ -100,6 +100,7 @@ struct Stream {
     bool ranged = false, saw_range = false, saw_length = false, invalid_headers = false;
     bool document = false; // The body is a message, not audio; it is kept in reply.
     std::string reply;
+    double media_duration = 0; // Navidrome's X-Content-Duration: the whole song, in seconds.
     Stream &active() { return replacement ? replacement->active() : *this; }
     static bool number(const std::string &s, size_t &i, int64_t &value) {
         size_t begin = i;
@@ -138,6 +139,10 @@ struct Stream {
             if (s.saw_length || !number(v, i, s.content_length) || i != v.size()) s.invalid_headers = true;
             s.saw_length = true;
             if (!s.ranged) s.length = s.content_length;
+        }
+        if (line.size() >= 19 && strncasecmp(line.c_str(), "X-Content-Duration:", 19) == 0) {
+            const double seconds = std::strtod(value(19).c_str(), nullptr);
+            s.media_duration = std::isfinite(seconds) && seconds > 0 && seconds < 1e7 ? seconds : 0;
         }
         if (line.size() >= 13 && strncasecmp(line.c_str(), "Content-Type:", 13) == 0) s.document = document_type(value(13));
         if (line.size() >= 14 && strncasecmp(line.c_str(), "Content-Range:", 14) == 0) {
@@ -258,6 +263,17 @@ struct Stream {
         return AVERROR(EIO);
     }
     std::unique_ptr<Stream> replacement;
+    // Waits for the first byte and leaves it to be read. False: the reply was refused.
+    bool peek() {
+        uint8_t first;
+        if (read(this, &first, 1) != 1) return false;
+        auto &s = active();
+        memmove(s.bytes.data() + 1, s.bytes.data(), s.used);
+        s.bytes[0] = first;
+        ++s.used;
+        --s.offset;
+        return true;
+    }
     static int64_t seek(void *opaque, int64_t pos, int whence) {
         auto &root = *static_cast<Stream *>(opaque);
         auto &s = root.replacement ? *root.replacement : root;
@@ -273,13 +289,7 @@ struct Stream {
             auto candidate = std::make_unique<Stream>(root.cancel);
             candidate->known_length = s.length;
             candidate->open(root.url, pos);
-            uint8_t first;
-            if (read(candidate.get(), &first, 1) != 1) return AVERROR(EIO);
-            // Put validation byte back; commit only after actual matching 206.
-            memmove(candidate->bytes.data() + 1, candidate->bytes.data(), candidate->used);
-            candidate->bytes[0] = first;
-            ++candidate->used;
-            --candidate->offset;
+            if (!candidate->peek()) return AVERROR(EIO); // Commit only after actual matching 206.
             root.replacement = std::move(candidate);
             return pos;
         } catch (...) { return AVERROR(EIO); }
@@ -411,6 +421,12 @@ int refuse_open(AVFormatContext *, AVIOContext **, const char *, int, AVDictiona
 
 // Decoder and transport belong to one bounded PCM producer. Native output belongs
 // only to the session worker; no output handle or padded block crosses this pipe.
+//
+// A song whose original is refused before any of it was heard is tried once more as
+// FLAC converted by the server, inside the same producer: the session, its joins and
+// its occurrences never notice. A fresh conversion has no length and no ranges, so
+// it is read in order, and a seek or a dropped connection asks for a new one that
+// starts at the wanted second.
 struct PcmProducer {
     std::atomic<bool> cancel{false};
     std::mutex mutex;
@@ -421,12 +437,20 @@ struct PcmProducer {
     AudioStatus result;
     std::string url;
     double target;
-    double duration = 0; // Published with ready; immutable afterwards.
+    double duration = 0; // Published with ready; only a switch to the conversion changes it.
     int64_t known_length;
+    bool converted = false; // Guarded by mutex outside the producer thread.
+    std::shared_ptr<ConvertedSongs> songs;
+    bool outside = false; // The seek target is past the end: no fault of the file.
     pthread_t thread{};
     bool joinable = false;
-    explicit PcmProducer(std::string address, double seconds = -1, int64_t length = -1)
-        : url(std::move(address)), target(seconds), known_length(length) {}
+    explicit PcmProducer(std::string address, std::shared_ptr<ConvertedSongs> known) :
+        url(std::move(address)), target(-1), known_length(-1), songs(std::move(known)) {
+        converted = songs->has(url) && !converted_url(url).empty();
+    }
+    // Another position in the song `from` plays; its mutex is held.
+    PcmProducer(const PcmProducer &from, double seconds) : url(from.url), target(seconds),
+        duration(from.duration), known_length(from.known_length), converted(from.converted), songs(from.songs) {}
     ~PcmProducer() { stop(); }
     void stop() {
         cancel = true;
@@ -456,24 +480,94 @@ struct PcmProducer {
             lock.unlock(); wake.notify_all();
         }
     }
+    static constexpr int max_reopens = 8;
+    static bool declined(const AudioStatus &conversion) {
+        const int http = conversion.http_status;
+        return conversion.error_code != AudioError::auth && conversion.error_code != AudioError::output &&
+            (conversion.error_code != AudioError::transport || http == 400 || http == 404 || http == 500 || http == 501);
+    }
     void run() {
+        const int64_t begin = target >= 0 ? static_cast<int64_t>(std::llround(target * 48000.0)) : 0;
+        int64_t at = begin; // Next 48 kHz frame of the song to hand over.
+        AudioStatus refused, outcome;
+        bool ended_early = false;
+        for (int reopens = 0;;) {
+            const int64_t from = at;
+            outcome = decode(at, from == begin);
+            if (cancel) break;
+            const bool failed = !outcome.error.empty();
+            const bool bad_file = failed && (outcome.error_code == AudioError::demux || outcome.error_code == AudioError::decode);
+            if (!converted) {
+                if (!bad_file || outside || at != begin || converted_url(url).empty()) break;
+                refused = std::move(outcome);
+                std::lock_guard<std::mutex> lock(mutex);
+                converted = true;
+                continue;
+            }
+            if (at > begin) songs->add(url);
+            // Broke off on the way, or ended in the middle of a FLAC frame or well before
+            // the song does (older servers end a conversion that failed as if it were
+            // complete): continue from the next frame, as long as each attempt brings some.
+            const bool dropped = outcome.error_code == AudioError::transport &&
+                (outcome.http_status == 200 || outcome.http_status == 206);
+            const bool early = bad_file ||
+                (!failed && duration > 0 && at < static_cast<int64_t>((duration - 2) * 48000.0));
+            if (at > from && (dropped || early) && reopens < max_reopens) {
+                ++reopens; ended_early = early;
+                continue;
+            }
+            // Nothing after that point either: the song is just shorter than its tag says.
+            if (ended_early && at == from && (!failed || bad_file)) outcome = {};
+            break;
+        }
+        // The server is there but cannot convert the song: what counts is that it
+        // cannot be played. No connection or no access is reported as such.
+        if (!cancel && !refused.error.empty() && at == begin && declined(outcome)) outcome = std::move(refused);
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            result = std::move(outcome);
+            ready = done = true;
+        }
+        wake.notify_all();
+    }
+    // Opens the conversion for the frame `at` and returns the frame it starts with.
+    int64_t open_converted(std::unique_ptr<Stream> &stream, int64_t at) {
+        const int64_t second = at / 48000;
+        if (second > 0) {
+            // Once the server has the whole conversion it honours ranges like a file.
+            stream->open(converted_url(url), 0);
+            if (stream->peek()) return 0;
+            require(!cancel, "Cancelled");
+            require(stream->active().http_status == 200 && !stream->active().document, "HTTP transfer failed");
+            stream = std::make_unique<Stream>(cancel);
+        }
+        stream->open(converted_url(url, second));
+        return second * 48000;
+    }
+    // Decodes from the frame `at` to the end, moving `at` with every frame handed over.
+    AudioStatus decode(int64_t &at, bool first) {
         // Heap allocation keeps transport's 256 KiB buffer off native worker stack.
         std::unique_ptr<Stream> stream;
         AudioError code = AudioError::transport;
         AudioStatus outcome;
         try {
             stream = std::make_unique<Stream>(cancel);
-            stream->known_length = known_length;
-            stream->open(url, target >= 0 ? 0 : -1);
+            int64_t base = 0; // Where the stream starts in the song.
+            if (converted) base = open_converted(stream, at);
+            else {
+                stream->known_length = known_length;
+                stream->open(url, target >= 0 ? 0 : -1);
+            }
             code = AudioError::demux;
             Decode d;
             require(d.frame && d.packet, "Audio allocation failed", AudioError::output);
             auto *buffer = static_cast<uint8_t *>(av_malloc(32768));
             require(buffer != nullptr, "Audio allocation failed", AudioError::output);
-            d.io = avio_alloc_context(buffer, 32768, 0, stream.get(), Stream::read, nullptr, Stream::seek);
+            d.io = avio_alloc_context(buffer, 32768, 0, stream.get(), Stream::read, nullptr,
+                converted ? nullptr : Stream::seek);
             if (!d.io) av_free(buffer);
             require(d.io != nullptr, "Audio allocation failed", AudioError::output);
-            d.io->seekable = AVIO_SEEKABLE_NORMAL;
+            d.io->seekable = converted ? 0 : AVIO_SEEKABLE_NORMAL;
             d.format = avformat_alloc_context();
             require(d.format != nullptr, "Audio allocation failed", AudioError::output);
             d.format->pb = d.io;
@@ -507,20 +601,27 @@ struct PcmProducer {
             double decoded_duration = track->duration != AV_NOPTS_VALUE ? track->duration * av_q2d(track->time_base) :
                 d.format->duration / static_cast<double>(AV_TIME_BASE);
             if (!std::isfinite(decoded_duration) || decoded_duration <= 0) decoded_duration = 0;
-            if (target >= 0) {
-                require(decoded_duration > 0 && target < decoded_duration && target * 48000.0 < static_cast<double>(INT64_MAX),
-                        "Seek outside audio duration");
+            // Raw AAC, and MP3 without a header, only give a guess from the bitrate.
+            const bool guess = d.format->duration_estimation_method == AVFMT_DURATION_FROM_BITRATE;
+            const double server = stream->media_duration;
+            if (server > 0 && (decoded_duration <= 0 || (guess && std::abs(decoded_duration - server) > 1)))
+                decoded_duration = server;
+            // A conversion from the middle says nothing reliable about the whole song.
+            if (base > 0) decoded_duration = duration > 0 ? duration : server;
+            if (target >= 0 && first) {
+                outside = !(decoded_duration > 0 && target < decoded_duration && target * 48000.0 < static_cast<double>(INT64_MAX));
+                require(!outside, "Seek outside audio duration");
             }
             {
                 std::lock_guard<std::mutex> lock(mutex);
-                known_length = stream->active().length;
+                if (!converted) known_length = stream->active().length;
                 duration = decoded_duration;
                 ready = true;
             }
             wake.notify_all();
             // FFmpeg applies codec skip/discard metadata. Do not trim it twice.
             // ponytail: seek decodes from origin; indexed seek needs proven preroll.
-            int64_t discard = target >= 0 ? static_cast<int64_t>(std::llround(target * 48000.0)) : 0;
+            int64_t discard = at - base;
             constexpr int capacity = 400000;
             std::vector<float> pcm(capacity * 2);
             auto convert = [&](bool flush) {
@@ -533,6 +634,7 @@ struct PcmProducer {
                 int skip = static_cast<int>(std::min<int64_t>(discard, n));
                 discard -= skip;
                 push(pcm.data() + skip * 2, n - skip);
+                at += n - skip;
                 return n;
             };
             auto receive = [&] {
@@ -580,21 +682,16 @@ struct PcmProducer {
             outcome.error_code = stream && stream->active().failed ? stream->active().error :
                 e.code != AudioError::none ? e.code : code;
         } catch (...) { outcome.error = "Audio worker failed"; outcome.error_code = AudioError::output; }
-        {
-            std::lock_guard<std::mutex> lock(mutex);
-            if (stream) {
-                auto &s = stream->active();
-                known_length = s.length;
-                if (s.failed) {
-                    outcome.error = s.message; outcome.error_code = s.error;
-                    outcome.curl_result = s.curl_result; outcome.http_status = s.http_status;
-                    outcome.multi_result = s.multi_result; outcome.multi_op = s.multi_op;
-                }
+        if (stream) {
+            auto &s = stream->active();
+            if (!converted) { std::lock_guard<std::mutex> lock(mutex); known_length = s.length; }
+            if (s.failed) {
+                outcome.error = s.message; outcome.error_code = s.error;
+                outcome.curl_result = s.curl_result; outcome.http_status = s.http_status;
+                outcome.multi_result = s.multi_result; outcome.multi_op = s.multi_op;
             }
-            result = std::move(outcome);
-            ready = done = true;
         }
-        wake.notify_all();
+        return outcome;
     }
 };
 
@@ -610,14 +707,15 @@ struct AudioPlayer::Shared {
     uint64_t next_revision = 0;
     NativeSink native;
     AudioSink *sink;
+    std::shared_ptr<ConvertedSongs> songs = std::make_shared<ConvertedSongs>();
     explicit Shared(AudioSink *s) : sink(s ? s : &native) {}
     void run() {
         bool opened = false;
         uint64_t failure_occurrence = 0;
         std::unique_ptr<PcmProducer> current, next;
         uint64_t loaded_revision = 0;
-        auto make = [](std::string url, double target = -1, int64_t length = -1) {
-            auto p = std::make_unique<PcmProducer>(std::move(url), target, length);
+        auto make = [&](std::string url) {
+            auto p = std::make_unique<PcmProducer>(std::move(url), songs);
             p->start(); return p;
         };
         auto wait_ready = [&](PcmProducer &p) {
@@ -683,9 +781,9 @@ struct AudioPlayer::Shared {
                     failure_occurrence = occurrence;
                     // Cancel and join speculative decode before allocating replacement.
                     next.reset();
-                    int64_t length;
-                    { std::lock_guard<std::mutex> lock(current->mutex); length = current->known_length; }
-                    auto candidate = make(current->url, target, length);
+                    std::unique_ptr<PcmProducer> candidate;
+                    { std::lock_guard<std::mutex> lock(current->mutex); candidate = std::make_unique<PcmProducer>(*current, target); }
+                    candidate->start();
                     bool success = wait_ready(*candidate);
                     if (success) {
                         current = std::move(candidate); // Cancels/joins old producer.
@@ -698,7 +796,10 @@ struct AudioPlayer::Shared {
                         std::lock_guard<std::mutex> lock(mutex);
                         status.seeking = false; status.seek_failed = !success;
                         status.buffering = false;
-                        if (success) { status.position = target; status.duration = current->duration; }
+                        if (success) {
+                            std::lock_guard<std::mutex> producer_lock(current->mutex);
+                            status.position = target; status.duration = current->duration;
+                        }
                     }
                     // Rebuild next from URL after either outcome; no pre-seek PCM survives.
                     continue;

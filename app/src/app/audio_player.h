@@ -35,7 +35,7 @@ struct AudioStatus {
     int http_status = 0;
     int multi_result = 0;
     AudioMultiOp multi_op = AudioMultiOp::none;
-    double duration = 0; // Finite decoder duration; zero means unknown/unavailable.
+    double duration = 0; // Finite, from the file or else the server; zero means unknown.
     bool seeking = false;
     // Last asynchronous seek outcome; failures leave current playback intact.
     bool seek_failed = false;
@@ -55,7 +55,9 @@ public:
     AudioPlayer &operator=(const AudioPlayer &) = delete;
 
     // Control calls must be serialized by caller. start replaces current track.
-    // URL comes from Client::stream_url; never logged or passed to FFmpeg.
+    // URL comes from song_stream_url (stream_source.h); never logged or passed to FFmpeg.
+    // A song refused before any of it was heard is retried once, as the same occurrence,
+    // as FLAC converted by the server; that is remembered for this player's lifetime.
     // HTTPS verified; HTTP is explicitly PLAINTEXT, including credentials.
     // start/stop/destruction cancel and join session plus both bounded producers
     // (normally <= two 100ms polls plus one sink write). Keep off render thread.

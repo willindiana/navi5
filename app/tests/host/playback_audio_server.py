@@ -27,7 +27,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 status, body = 200, (root / f'{track}.flac').read_bytes()
             elif track == 'B-output':
                 status, body = 200, (root / 'B.flac').read_bytes()
-            elif track == 'B-bad':
+            elif track == 'B-bad': # The original and the conversion alike.
                 status, body = 200, b'not supported audio\n'
             elif track == 'B-denied':
                 status, body = 403, b'forbidden\n'
@@ -48,8 +48,11 @@ try:
                         f'http://127.0.0.1:{server.server_port}', second],
                        check=True, timeout=25)
         with lock:
-            assert sorted(requests) == sorted([('/rest/stream', 'A', 'raw'), ('/rest/stream', second, 'raw')]), requests
-        print(f'PASS: {second}: exactly one HTTP request per track; no retry/skip', flush=True)
+            expected = [('/rest/stream', 'A', 'raw'), ('/rest/stream', second, 'raw')]
+            if second == 'B-bad':
+                expected.append(('/rest/stream', second, 'flac'))
+            assert sorted(requests) == sorted(expected), requests
+        print(f'PASS: {second}: exactly the expected HTTP requests; one conversion try for a bad file, no other retry/skip', flush=True)
 finally:
     server.shutdown()
     server.server_close()

@@ -31,6 +31,7 @@ program, libcurl and FFmpeg dev packages).
 | `skip` | Failure kinds; only a song that cannot be played is skipped, at most five in a row, with queue, pause, history and play reports intact |
 | `audio_decode`, `gapless`, `seek`, `seek_integrity`, `playback_audio` | The real player and decoders on generated audio: decoding, errors, joins, exact seeks, the worker's advance |
 | `audio_formats` | Every accepted container and codec: content, length, exact seek and join, 24-bit, cover art, refused formats, truncated and damaged files |
+| `fallback` | A refused original becomes the server's FLAC conversion once, never for a network error; seeks, joins, dropped and shortened conversions, length, plays counted once |
 | `transport_tls` | Certificate/hostname verification, redirect refusal |
 | `package_identity`, `deploy_guards`, `stage_dev_login` | DEV `NAVD00001` and PROD `NAVI00001` never mix ID, category, marker or folder; deploy and staging target DEV |
 | `workflow_policy` | No PR/tag triggers, pinned actions, no persisted credentials or secrets, hosts in sync |
