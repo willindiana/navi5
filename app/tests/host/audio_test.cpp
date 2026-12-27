@@ -104,6 +104,16 @@ int main(int argc, char **argv) {
         }
         assert(sink.opens == sink.closes);
     }
+    // An error or web page sent as HTTP 200 is never mistaken for a bad audio file,
+    // and its text goes nowhere.
+    for (auto [path, code] : {std::pair{"/gone", app::AudioError::missing}, {"/lost", app::AudioError::missing},
+            {"/gone-xml", app::AudioError::missing}, {"/refused", app::AudioError::auth}, {"/portal", app::AudioError::server}}) {
+        assert(p.start(base + path));
+        auto s = finish(p);
+        if (s.error_code != code) std::cerr << path << ": " << int(s.error_code) << ' ' << s.error << '\n';
+        assert(s.state == app::AudioState::error && s.error_code == code && s.http_status == 200);
+        assert(s.error.find("Wrong") == std::string::npos && s.error.find("html") == std::string::npos);
+    }
     for (auto url : {"file:///etc/passwd", "ftp://localhost/a", "not a URL"}) {
         assert(p.start(url));
         auto invalid = finish(p);

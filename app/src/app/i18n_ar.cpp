@@ -14,6 +14,13 @@ const std::unordered_map<std::string, const char *> &arabic_table()
         /* v1.0: Play Next, queue view, logout, QR-first login */
         {"Spill neste", "تشغيل تاليًا"},
         {"Spilles neste:", "التالي:"},
+        {"Denne sangen kan ikke spilles av.", "لا يمكن تشغيل هذه الأغنية."},
+        {"Serveren fant ikke denne sangen.", "لم يعثر الخادم على هذه الأغنية."},
+        {"Ingen kontakt med serveren. Kontroller nettverket.", "لا يوجد اتصال بالخادم. تحقق من الشبكة."},
+        {"Serveren svarte med en feil. Prøv igjen senere.", "أبلغ الخادم عن خطأ. حاول مرة أخرى لاحقًا."},
+        {"Serveren avviste tilgangen. Logg inn på nytt.", "رفض الخادم الوصول. سجّل الدخول من جديد."},
+        {"Lydutgangen på konsollen sviktet. Prøv igjen.", "تعطل إخراج الصوت في وحدة التحكم. حاول مرة أخرى."},
+        {"Kan ikke spilles, hoppet over:", "لا يمكن تشغيلها، تم تخطي:"},
         {"Henter spor …", "جارٍ تحميل المقاطع …"},
         {"Kunne ikke laste spor til køen", "تعذّر تحميل المقاطع إلى قائمة الانتظار"},
         {"Køen er full (20000 spor)", "قائمة الانتظار ممتلئة (20000 مقطع)"},

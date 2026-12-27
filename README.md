@@ -33,6 +33,8 @@
   (versions 1 and 2) and MKA/WebM audio through native PS5 audio output. Navi5
   asks the server for the original file, so a bitrate limit set for the player in
   Navidrome has no effect.
+- A song that cannot be played is skipped, with a short notice; playback stops
+  only when the server, the network or the console's audio is the problem.
 - Connect from one login screen: type the server details on the left, or scan
   the QR code on the right; saved login reconnects on launch. The Options menu
   shows the version (About Navi5) and has Log out.

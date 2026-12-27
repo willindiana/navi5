@@ -14,6 +14,13 @@ const std::unordered_map<std::string, const char *> &danish_table()
         /* v1.0: Play Next, queue view, logout, QR-first login */
         {"Spill neste", "Afspil næste"},
         {"Spilles neste:", "Afspilles næste:"},
+        {"Denne sangen kan ikke spilles av.", "Denne sang kan ikke afspilles."},
+        {"Serveren fant ikke denne sangen.", "Serveren fandt ikke denne sang."},
+        {"Ingen kontakt med serveren. Kontroller nettverket.", "Ingen forbindelse til serveren. Kontroller netværket."},
+        {"Serveren svarte med en feil. Prøv igjen senere.", "Serveren meldte en fejl. Prøv igen senere."},
+        {"Serveren avviste tilgangen. Logg inn på nytt.", "Serveren afviste adgangen. Log ind igen."},
+        {"Lydutgangen på konsollen sviktet. Prøv igjen.", "Konsollens lydudgang svigtede. Prøv igen."},
+        {"Kan ikke spilles, hoppet over:", "Kan ikke afspilles, sprunget over:"},
         {"Henter spor …", "Henter numre …"},
         {"Kunne ikke laste spor til køen", "Kunne ikke indlæse numre til køen"},
         {"Køen er full (20000 spor)", "Køen er fuld (20000 numre)"},

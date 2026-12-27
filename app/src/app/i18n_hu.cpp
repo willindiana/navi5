@@ -14,6 +14,13 @@ const std::unordered_map<std::string, const char *> &hungarian_table()
         /* v1.0: Play Next, queue view, logout, QR-first login */
         {"Spill neste", "Lejátszás következőként"},
         {"Spilles neste:", "Következőként:"},
+        {"Denne sangen kan ikke spilles av.", "Ez a szám nem játszható le."},
+        {"Serveren fant ikke denne sangen.", "A szerver nem találta ezt a számot."},
+        {"Ingen kontakt med serveren. Kontroller nettverket.", "Nincs kapcsolat a szerverrel. Ellenőrizd a hálózatot."},
+        {"Serveren svarte med en feil. Prøv igjen senere.", "A szerver hibát jelzett. Próbáld újra később."},
+        {"Serveren avviste tilgangen. Logg inn på nytt.", "A szerver megtagadta a hozzáférést. Jelentkezz be újra."},
+        {"Lydutgangen på konsollen sviktet. Prøv igjen.", "A konzol hangkimenete hibás. Próbáld újra."},
+        {"Kan ikke spilles, hoppet over:", "Nem játszható le, kihagyva:"},
         {"Henter spor …", "Számok betöltése …"},
         {"Kunne ikke laste spor til køen", "Nem sikerült betölteni a számokat a sorba"},
         {"Køen er full (20000 spor)", "A sor megtelt (20000 szám)"},

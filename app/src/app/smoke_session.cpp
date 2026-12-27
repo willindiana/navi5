@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "app/smoke_session.h"
+#include "app/audio_failure.h"
 #include "subsonic/api_key.h"
 #include "app/play_reporter.h"
 #include "app/play_tracker.h"
@@ -471,6 +472,7 @@ uint64_t Mailbox::reset()
     { std::lock_guard<std::mutex> gate(epoch->mutex); epoch->value = generation; if (epoch->cancel) *epoch->cancel = true; }
     first_pages.clear(); warm_attempted = 0; warm_ready = false; ++browse_revision;
     browse_commands.clear(); browse_client.reset(); recent_contexts.clear(); ++history_revision; browse_wake.notify_one();
+    skipped_title.clear();
     commands.clear(); results.clear(); audio = {}; song_id.clear(); title.clear(); artist.clear(); artwork_url.clear(); next_title.clear(); duration = 0;
     artist_id.clear(); portrait_url.clear();
     shuffle_enabled = shuffle_pending = shuffle_error = false;
@@ -612,6 +614,8 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
         std::optional<Item> pending_context;
         uint64_t active = 0, playback = 0;
         bool advancing = false, seek_rejected = false;
+        bool held = false; // Paused by the viewer; a skip keeps that.
+        int skips = 0;     // In a row, since something really played.
         uint64_t occurrence = 0;
         std::optional<bool> shuffle_request;
         bool shuffle_error = false;
@@ -683,7 +687,7 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
             return !box->quit && active == box->generation && playback == box->playback_revision;
         };
         auto start_track = [&] {
-            advancing = false;
+            advancing = held = false;
             if (!playback_current()) return;
             shuffle_request.reset(); shuffle_error = false;
             const auto *song = queue.current();
@@ -725,6 +729,7 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
                     shuffle_request.reset(); shuffle_error = false;
                     pending_context.reset();
                 }
+                if (c.kind == Command::Play || c.kind == Command::Next || c.kind == Command::Previous) skips = 0;
                 // What was heard since the last tick still belongs to the song being left.
                 if ((c.kind == Command::Play || c.kind == Command::Stop || c.kind == Command::Next) && advancing)
                     account_play(player.status());
@@ -784,7 +789,7 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
                                 if (advancing && !library.context.id.empty()) pending_context = library.context;
                             } else if (playback_current()) {
                                 result.playback_error = error;
-                                start_error = {AudioState::error, 0, error, AudioError::demux};
+                                start_error = {AudioState::error, 0, error, AudioError::server};
                             }
                         }
                         break;
@@ -826,7 +831,7 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
                         else if (queue.current() && !restart(true)) {
                             // First entry, not seekable: replay same occurrence; keep pause/pending shuffle.
                             const auto keep = shuffle_request; start_track(); shuffle_request = keep;
-                            if (observed.state == AudioState::paused) player.pause();
+                            if (observed.state == AudioState::paused) { player.pause(); held = true; }
                         }
                         break;
                     }
@@ -918,8 +923,8 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
                     case Command::QueueRemove:
                         if (edits.size() < 64) edits.push_back({QueueEdit::Remove, {}, c.uid, 0});
                         break;
-                    case Command::Pause: player.pause(); break;
-                    case Command::Resume: player.resume(); break;
+                    case Command::Pause: player.pause(); held = advancing; break;
+                    case Command::Resume: player.resume(); held = false; break;
                     case Command::Stop:
                         player.stop(); queue = PlayQueue{}; advancing = false; title.clear(); start_error = {};
                         playback = c.playback_revision; break;
@@ -965,6 +970,10 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
                 // Drain controls before considering EOF, including pause/resume.
                 current = current && box->commands.empty();
             }
+            // Only a failure of the song itself moves on; anything else would fail for
+            // every song after it. A song that finished, or got going, ends the count.
+            if (status.position >= 5 || status.track > 0 || status.error_track > 0) skips = 0;
+            bool skip = current && advancing && client && skips < max_skips && song_failure(status);
             bool history_changed = false;
             if (current && pending_context) {
                 if (status.state == AudioState::playing) {
@@ -976,6 +985,8 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
                         box->first_pages.erase(View::Home);
                         pending_context.reset(); history_changed = true;
                     }
+                } else if (skip) {
+                    // The album or playlist still counts as played if a later song does.
                 } else if (status.state == AudioState::error || status.state == AudioState::ended || status.state == AudioState::stopped) {
                     pending_context.reset();
                 }
@@ -1027,6 +1038,31 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
                     player.queue_next(index ? song_stream_url(*client, future.tracks()[*index].id) : std::string{}, status.next_track);
                 }
                 if (status.state == AudioState::ended || status.state == AudioState::error) advancing = false;
+            }
+            if (skip) {
+                // follow() has put the queue on the failed song. Same move as Next.
+                auto candidate = queue;
+                if (!edits.empty()) apply_edits(candidate);
+                skip = candidate.next();
+                if (skip) {
+                    std::lock_guard<std::mutex> lock(box->mutex);
+                    // A newer control decides instead. The new revision keeps a seek meant
+                    // for the song before from reaching the song after.
+                    skip = !box->quit && active == box->generation && playback == box->playback_revision;
+                    if (skip) {
+                        playback = ++box->playback_revision;
+                        ++box->skipped; box->skipped_title = title;
+                    }
+                }
+                if (skip) {
+                    queue = std::move(candidate); edits.clear(); ++skips;
+                    const auto keep = shuffle_request;
+                    const bool hold = held;
+                    start_track();
+                    shuffle_request = keep;
+                    if (hold) { player.pause(); held = true; }
+                    status = player.status();
+                } else pending_context.reset();
             }
             if (current && client && !advancing && !edits.empty()) {
                 // Nothing is playing (stopped, finished or failed): no producer to

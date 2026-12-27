@@ -115,6 +115,9 @@ struct Mailbox {
     AudioStatus audio;
     std::string song_id, title, artist, artwork_url, next_title;
     std::string artist_id, portrait_url;
+    // Last song skipped because it cannot be played; the number only ever grows.
+    uint64_t skipped = 0;
+    std::string skipped_title;
     int duration = 0;
     bool shuffle_enabled = false, shuffle_pending = false, shuffle_error = false;
     // Published only while watched; worker rebuilds on change, never per frame.
@@ -137,6 +140,8 @@ struct PlaybackSnapshot {
     int duration = 0;
     bool shuffle_enabled = false, shuffle_pending = false, shuffle_error = false;
     QueueWindow queue;
+    uint64_t skipped = 0;
+    std::string skipped_title;
 
     void invalidate(uint64_t current) {
         if (generation != current) *this = {};
@@ -153,10 +158,13 @@ struct PlaybackSnapshot {
         artist = box.artist; artwork_url = box.artwork_url; portrait_url = box.portrait_url;
         next_title = box.next_title; duration = box.duration;
         shuffle_enabled = box.shuffle_enabled; shuffle_pending = box.shuffle_pending; shuffle_error = box.shuffle_error;
+        skipped = box.skipped; skipped_title = box.skipped_title;
         if (queue.serial != box.queue_window.serial) queue = box.queue_window; // Rows copied on change only.
         return true;
     }
 };
+// Songs in a row that may be skipped as unplayable before playback stops with the error.
+constexpr int max_skips = 5;
 // Detached worker retains mailbox, never UI pointers. Player dies on worker.
 // Optional injected player for host worker regression tests; worker owns lifetime.
 // With `send`, a password login to a server that can issue API keys swaps to a

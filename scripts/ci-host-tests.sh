@@ -42,6 +42,7 @@ step release_paths     python3 -B scripts/test-release-build-paths.py
 # v1.0: queue model and worker edits (smoke_worker above), controls, login/QR view, packaging.
 step queue             bash app/tests/host/queue.sh
 step play_report       bash app/tests/host/play_report.sh
+step skip              bash app/tests/host/skip.sh
 step controls_ui       bash app/tests/host/music.sh
 step controller_map    bash app/tests/host/input.sh
 step pairing_view      bash app/tests/host/pairing_view.sh

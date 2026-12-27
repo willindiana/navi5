@@ -14,6 +14,13 @@ const std::unordered_map<std::string, const char *> &korean_table()
         /* v1.0: Play Next, queue view, logout, QR-first login */
         {"Spill neste", "다음에 재생"},
         {"Spilles neste:", "다음 재생:"},
+        {"Denne sangen kan ikke spilles av.", "이 곡은 재생할 수 없습니다."},
+        {"Serveren fant ikke denne sangen.", "서버에서 이 곡을 찾지 못했습니다."},
+        {"Ingen kontakt med serveren. Kontroller nettverket.", "서버에 연결할 수 없습니다. 네트워크를 확인하세요."},
+        {"Serveren svarte med en feil. Prøv igjen senere.", "서버에서 오류가 발생했습니다. 나중에 다시 시도하세요."},
+        {"Serveren avviste tilgangen. Logg inn på nytt.", "서버가 접근을 거부했습니다. 다시 로그인하세요."},
+        {"Lydutgangen på konsollen sviktet. Prøv igjen.", "본체의 오디오 출력에 실패했습니다. 다시 시도하세요."},
+        {"Kan ikke spilles, hoppet over:", "재생할 수 없어 건너뜀:"},
         {"Henter spor …", "트랙 불러오는 중 …"},
         {"Kunne ikke laste spor til køen", "대기열에 트랙을 불러오지 못했습니다"},
         {"Køen er full (20000 spor)", "대기열이 가득 찼습니다(20000곡)"},

@@ -14,6 +14,13 @@ const std::unordered_map<std::string, const char *> &turkish_table()
         /* v1.0: Play Next, queue view, logout, QR-first login */
         {"Spill neste", "Sıradaki olarak çal"},
         {"Spilles neste:", "Sırada:"},
+        {"Denne sangen kan ikke spilles av.", "Bu şarkı çalınamıyor."},
+        {"Serveren fant ikke denne sangen.", "Sunucu bu şarkıyı bulamadı."},
+        {"Ingen kontakt med serveren. Kontroller nettverket.", "Sunucuyla bağlantı yok. Ağı kontrol et."},
+        {"Serveren svarte med en feil. Prøv igjen senere.", "Sunucu bir hata bildirdi. Daha sonra tekrar dene."},
+        {"Serveren avviste tilgangen. Logg inn på nytt.", "Sunucu erişimi reddetti. Yeniden oturum aç."},
+        {"Lydutgangen på konsollen sviktet. Prøv igjen.", "Konsolun ses çıkışı çalışmadı. Tekrar dene."},
+        {"Kan ikke spilles, hoppet over:", "Çalınamıyor, atlandı:"},
         {"Henter spor …", "Parçalar yükleniyor …"},
         {"Kunne ikke laste spor til køen", "Parçalar kuyruğa yüklenemedi"},
         {"Køen er full (20000 spor)", "Kuyruk dolu (20000 parça)"},

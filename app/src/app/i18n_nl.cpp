@@ -14,6 +14,13 @@ const std::unordered_map<std::string, const char *> &dutch_table()
         /* v1.0: Play Next, queue view, logout, QR-first login */
         {"Spill neste", "Hierna afspelen"},
         {"Spilles neste:", "Speelt hierna:"},
+        {"Denne sangen kan ikke spilles av.", "Dit nummer kan niet worden afgespeeld."},
+        {"Serveren fant ikke denne sangen.", "De server heeft dit nummer niet gevonden."},
+        {"Ingen kontakt med serveren. Kontroller nettverket.", "Geen verbinding met de server. Controleer het netwerk."},
+        {"Serveren svarte med en feil. Prøv igjen senere.", "De server meldde een fout. Probeer het later opnieuw."},
+        {"Serveren avviste tilgangen. Logg inn på nytt.", "De server weigerde de toegang. Log opnieuw in."},
+        {"Lydutgangen på konsollen sviktet. Prøv igjen.", "De audio-uitvoer van de console werkt niet. Probeer het opnieuw."},
+        {"Kan ikke spilles, hoppet over:", "Kan niet worden afgespeeld, overgeslagen:"},
         {"Henter spor …", "Nummers laden …"},
         {"Kunne ikke laste spor til køen", "Kan nummers voor de wachtrij niet laden"},
         {"Køen er full (20000 spor)", "Wachtrij is vol (20000 nummers)"},

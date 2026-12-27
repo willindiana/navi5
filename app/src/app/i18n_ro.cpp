@@ -14,6 +14,13 @@ const std::unordered_map<std::string, const char *> &romanian_table()
         /* v1.0: Play Next, queue view, logout, QR-first login */
         {"Spill neste", "Redă următoarea"},
         {"Spilles neste:", "Urmează:"},
+        {"Denne sangen kan ikke spilles av.", "Această melodie nu poate fi redată."},
+        {"Serveren fant ikke denne sangen.", "Serverul nu a găsit această melodie."},
+        {"Ingen kontakt med serveren. Kontroller nettverket.", "Nicio conexiune la server. Verifică rețeaua."},
+        {"Serveren svarte med en feil. Prøv igjen senere.", "Serverul a raportat o eroare. Încearcă mai târziu."},
+        {"Serveren avviste tilgangen. Logg inn på nytt.", "Serverul a refuzat accesul. Conectează-te din nou."},
+        {"Lydutgangen på konsollen sviktet. Prøv igjen.", "Ieșirea audio a consolei a eșuat. Încearcă din nou."},
+        {"Kan ikke spilles, hoppet over:", "Nu poate fi redată, omisă:"},
         {"Henter spor …", "Se încarcă piesele …"},
         {"Kunne ikke laste spor til køen", "Piesele nu au putut fi încărcate în coadă"},
         {"Køen er full (20000 spor)", "Coada este plină (20000 de piese)"},

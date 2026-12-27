@@ -14,6 +14,13 @@ const std::unordered_map<std::string, const char *> &greek_table()
         /* v1.0: Play Next, queue view, logout, QR-first login */
         {"Spill neste", "Αναπαραγωγή στη συνέχεια"},
         {"Spilles neste:", "Παίζει στη συνέχεια:"},
+        {"Denne sangen kan ikke spilles av.", "Αυτό το τραγούδι δεν μπορεί να παιχτεί."},
+        {"Serveren fant ikke denne sangen.", "Ο διακομιστής δεν βρήκε αυτό το τραγούδι."},
+        {"Ingen kontakt med serveren. Kontroller nettverket.", "Δεν υπάρχει σύνδεση με τον διακομιστή. Έλεγξε το δίκτυο."},
+        {"Serveren svarte med en feil. Prøv igjen senere.", "Ο διακομιστής ανέφερε σφάλμα. Δοκίμασε ξανά αργότερα."},
+        {"Serveren avviste tilgangen. Logg inn på nytt.", "Ο διακομιστής αρνήθηκε την πρόσβαση. Συνδέσου ξανά."},
+        {"Lydutgangen på konsollen sviktet. Prøv igjen.", "Η έξοδος ήχου της κονσόλας απέτυχε. Δοκίμασε ξανά."},
+        {"Kan ikke spilles, hoppet over:", "Δεν παίζει, παραλείφθηκε:"},
         {"Henter spor …", "Φόρτωση κομματιών …"},
         {"Kunne ikke laste spor til køen", "Δεν ήταν δυνατή η φόρτωση κομματιών στην ουρά"},
         {"Køen er full (20000 spor)", "Η ουρά είναι γεμάτη (20000 κομμάτια)"},

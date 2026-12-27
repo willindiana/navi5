@@ -208,6 +208,17 @@ middle lands there, and the next song follows without a click.
 - [ ] With a bitrate limit set for the `Navi5 (PS5)` player in Navidrome, a FLAC
   still plays as the original and can be seeked.
 
+## 9c. Songs that cannot be played
+
+- [ ] R A text file renamed to `.mp3` in the middle of an album: the song before it
+  plays to its end, "Can't be played, skipped: <title>" shows top right, the next
+  song starts. Previous goes back to it and it is skipped again.
+- [ ] As the last song: "This song can't be played." stays on screen, nothing loops.
+- [ ] Six such files in a row: playback stops on the sixth with the message; Next goes on.
+- [ ] Delete a file on the server without a rescan: it is skipped the same way.
+- [ ] R Server or network off during a song: playback stops with "No connection to
+  the server"; it does not run through the queue.
+
 ## 10. TV safe area and long strings
 
 - [ ] R On the TV (not Remote Play): login panel, QR, list, status line, queue

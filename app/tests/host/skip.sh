@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Navi5 — offline checks of failure kinds and skipping. SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
+out="$root/build/host-tests/skip"
+mkdir -p "$out"
+clang -O1 -fsanitize=address,undefined -I "$root/app/engine/addons/include" -c "$root/app/engine/addons/src/cJSON.c" -o "$out/cJSON.o"
+"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined \
+    -I "$root/app/src" -I "$root/app/engine/addons/include" $(pkg-config --cflags libavutil) \
+    "$root/app/tests/host/skip_test.cpp" "$root/app/src/app/smoke_session.cpp" "$root/app/src/app/recent_contexts.cpp" \
+    "$root/app/src/app/play_queue.cpp" "$root/app/src/app/play_reporter.cpp" "$root/app/src/ui/music_state.cpp" \
+    "$root/app/src/subsonic/subsonic.cpp" "$root/app/src/subsonic/api_key.cpp" "$out/cJSON.o" $(pkg-config --libs libavutil) -o "$out/skip-test"
+"$out/skip-test"

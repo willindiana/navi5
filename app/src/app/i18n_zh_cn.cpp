@@ -14,6 +14,13 @@ const std::unordered_map<std::string, const char *> &chinese_simplified_table()
         /* v1.0: Play Next, queue view, logout, QR-first login */
         {"Spill neste", "下一首播放"},
         {"Spilles neste:", "下一首播放："},
+        {"Denne sangen kan ikke spilles av.", "无法播放这首歌曲。"},
+        {"Serveren fant ikke denne sangen.", "服务器找不到这首歌曲。"},
+        {"Ingen kontakt med serveren. Kontroller nettverket.", "无法连接服务器。请检查网络。"},
+        {"Serveren svarte med en feil. Prøv igjen senere.", "服务器报告错误。请稍后重试。"},
+        {"Serveren avviste tilgangen. Logg inn på nytt.", "服务器拒绝访问。请重新登录。"},
+        {"Lydutgangen på konsollen sviktet. Prøv igjen.", "主机音频输出出错。请重试。"},
+        {"Kan ikke spilles, hoppet over:", "无法播放，已跳过："},
         {"Henter spor …", "正在加载曲目 …"},
         {"Kunne ikke laste spor til køen", "无法将曲目加载到队列"},
         {"Køen er full (20000 spor)", "队列已满（20000 首）"},

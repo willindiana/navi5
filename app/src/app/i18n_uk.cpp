@@ -14,6 +14,13 @@ const std::unordered_map<std::string, const char *> &ukrainian_table()
         /* v1.0: Play Next, queue view, logout, QR-first login */
         {"Spill neste", "Відтворити наступним"},
         {"Spilles neste:", "Наступним буде:"},
+        {"Denne sangen kan ikke spilles av.", "Цю пісню неможливо відтворити."},
+        {"Serveren fant ikke denne sangen.", "Сервер не знайшов цю пісню."},
+        {"Ingen kontakt med serveren. Kontroller nettverket.", "Немає зв'язку із сервером. Перевірте мережу."},
+        {"Serveren svarte med en feil. Prøv igjen senere.", "Сервер повідомив про помилку. Спробуйте пізніше."},
+        {"Serveren avviste tilgangen. Logg inn på nytt.", "Сервер відмовив у доступі. Увійдіть знову."},
+        {"Lydutgangen på konsollen sviktet. Prøv igjen.", "Збій аудіовиходу консолі. Спробуйте ще раз."},
+        {"Kan ikke spilles, hoppet over:", "Не відтворюється, пропущено:"},
         {"Henter spor …", "Завантаження треків …"},
         {"Kunne ikke laste spor til køen", "Не вдалося завантажити треки до черги"},
         {"Køen er full (20000 spor)", "Чергу заповнено (20000 треків)"},

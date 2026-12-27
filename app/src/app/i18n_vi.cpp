@@ -14,6 +14,13 @@ const std::unordered_map<std::string, const char *> &vietnamese_table()
         /* v1.0: Play Next, queue view, logout, QR-first login */
         {"Spill neste", "Phát tiếp theo"},
         {"Spilles neste:", "Phát tiếp theo:"},
+        {"Denne sangen kan ikke spilles av.", "Không thể phát bài hát này."},
+        {"Serveren fant ikke denne sangen.", "Máy chủ không tìm thấy bài hát này."},
+        {"Ingen kontakt med serveren. Kontroller nettverket.", "Không có kết nối với máy chủ. Hãy kiểm tra mạng."},
+        {"Serveren svarte med en feil. Prøv igjen senere.", "Máy chủ báo lỗi. Hãy thử lại sau."},
+        {"Serveren avviste tilgangen. Logg inn på nytt.", "Máy chủ từ chối truy cập. Hãy đăng nhập lại."},
+        {"Lydutgangen på konsollen sviktet. Prøv igjen.", "Đầu ra âm thanh của máy bị lỗi. Hãy thử lại."},
+        {"Kan ikke spilles, hoppet over:", "Không phát được, đã bỏ qua:"},
         {"Henter spor …", "Đang tải bài hát …"},
         {"Kunne ikke laste spor til køen", "Không thể tải bài hát vào hàng đợi"},
         {"Køen er full (20000 spor)", "Hàng đợi đã đầy (20000 bài)"},

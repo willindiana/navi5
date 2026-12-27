@@ -14,6 +14,13 @@ const std::unordered_map<std::string, const char *> &finnish_table()
         /* v1.0: Play Next, queue view, logout, QR-first login */
         {"Spill neste", "Toista seuraavaksi"},
         {"Spilles neste:", "Toistetaan seuraavaksi:"},
+        {"Denne sangen kan ikke spilles av.", "Tätä kappaletta ei voi toistaa."},
+        {"Serveren fant ikke denne sangen.", "Palvelin ei löytänyt tätä kappaletta."},
+        {"Ingen kontakt med serveren. Kontroller nettverket.", "Ei yhteyttä palvelimeen. Tarkista verkko."},
+        {"Serveren svarte med en feil. Prøv igjen senere.", "Palvelin ilmoitti virheestä. Yritä myöhemmin uudelleen."},
+        {"Serveren avviste tilgangen. Logg inn på nytt.", "Palvelin epäsi pääsyn. Kirjaudu uudelleen."},
+        {"Lydutgangen på konsollen sviktet. Prøv igjen.", "Konsolin äänilähtö ei toimi. Yritä uudelleen."},
+        {"Kan ikke spilles, hoppet over:", "Ei voi toistaa, ohitettiin:"},
         {"Henter spor …", "Haetaan kappaleita …"},
         {"Kunne ikke laste spor til køen", "Kappaleita ei voitu ladata jonoon"},
         {"Køen er full (20000 spor)", "Jono on täynnä (20000 kappaletta)"},

@@ -14,6 +14,13 @@ const std::unordered_map<std::string, const char *> &swedish_table()
         /* v1.0: Play Next, queue view, logout, QR-first login */
         {"Spill neste", "Spela härnäst"},
         {"Spilles neste:", "Spelas härnäst:"},
+        {"Denne sangen kan ikke spilles av.", "Den här låten kan inte spelas."},
+        {"Serveren fant ikke denne sangen.", "Servern hittade inte den här låten."},
+        {"Ingen kontakt med serveren. Kontroller nettverket.", "Ingen kontakt med servern. Kontrollera nätverket."},
+        {"Serveren svarte med en feil. Prøv igjen senere.", "Servern rapporterade ett fel. Försök igen senare."},
+        {"Serveren avviste tilgangen. Logg inn på nytt.", "Servern nekade åtkomst. Logga in igen."},
+        {"Lydutgangen på konsollen sviktet. Prøv igjen.", "Konsolens ljudutgång slutade fungera. Försök igen."},
+        {"Kan ikke spilles, hoppet over:", "Kan inte spelas, hoppade över:"},
         {"Henter spor …", "Hämtar spår …"},
         {"Kunne ikke laste spor til køen", "Kunde inte läsa in spår till kön"},
         {"Køen er full (20000 spor)", "Kön är full (20000 spår)"},

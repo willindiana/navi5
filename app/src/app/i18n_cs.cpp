@@ -14,6 +14,13 @@ const std::unordered_map<std::string, const char *> &czech_table()
         /* v1.0: Play Next, queue view, logout, QR-first login */
         {"Spill neste", "Přehrát jako další"},
         {"Spilles neste:", "Přehraje se jako další:"},
+        {"Denne sangen kan ikke spilles av.", "Tuto skladbu nelze přehrát."},
+        {"Serveren fant ikke denne sangen.", "Server tuto skladbu nenašel."},
+        {"Ingen kontakt med serveren. Kontroller nettverket.", "Žádné spojení se serverem. Zkontroluj síť."},
+        {"Serveren svarte med en feil. Prøv igjen senere.", "Server nahlásil chybu. Zkus to později."},
+        {"Serveren avviste tilgangen. Logg inn på nytt.", "Server odmítl přístup. Přihlas se znovu."},
+        {"Lydutgangen på konsollen sviktet. Prøv igjen.", "Zvukový výstup konzole selhal. Zkus to znovu."},
+        {"Kan ikke spilles, hoppet over:", "Nelze přehrát, přeskočeno:"},
         {"Henter spor …", "Načítání skladeb …"},
         {"Kunne ikke laste spor til køen", "Skladby se nepodařilo načíst do fronty"},
         {"Køen er full (20000 spor)", "Fronta je plná (20000 skladeb)"},

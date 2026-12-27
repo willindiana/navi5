@@ -21,7 +21,9 @@ struct AudioSink {
 };
 
 enum class AudioState { stopped, opening, playing, paused, ended, error };
-enum class AudioError { none = 0, transport = 1, auth = 2, demux = 3, decode = 4, output = 5 };
+// missing: the server has no such song (or lost its file); server: it answered with
+// something other than audio. audio_failure.h says what each means for the viewer.
+enum class AudioError { none = 0, transport = 1, auth = 2, demux = 3, decode = 4, output = 5, missing = 6, server = 7 };
 enum class AudioMultiOp { none = 0, add = 1, perform = 2, poll = 3 };
 struct AudioStatus {
     AudioState state = AudioState::stopped;

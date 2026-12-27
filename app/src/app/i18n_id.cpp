@@ -14,6 +14,13 @@ const std::unordered_map<std::string, const char *> &indonesian_table()
         /* v1.0: Play Next, queue view, logout, QR-first login */
         {"Spill neste", "Putar berikutnya"},
         {"Spilles neste:", "Diputar berikutnya:"},
+        {"Denne sangen kan ikke spilles av.", "Lagu ini tidak dapat diputar."},
+        {"Serveren fant ikke denne sangen.", "Server tidak menemukan lagu ini."},
+        {"Ingen kontakt med serveren. Kontroller nettverket.", "Tidak ada koneksi ke server. Periksa jaringan."},
+        {"Serveren svarte med en feil. Prøv igjen senere.", "Server melaporkan kesalahan. Coba lagi nanti."},
+        {"Serveren avviste tilgangen. Logg inn på nytt.", "Server menolak akses. Masuk lagi."},
+        {"Lydutgangen på konsollen sviktet. Prøv igjen.", "Keluaran audio konsol gagal. Coba lagi."},
+        {"Kan ikke spilles, hoppet over:", "Tidak dapat diputar, dilewati:"},
         {"Henter spor …", "Memuat lagu …"},
         {"Kunne ikke laste spor til køen", "Tidak dapat memuat lagu ke antrean"},
         {"Køen er full (20000 spor)", "Antrean penuh (20000 lagu)"},

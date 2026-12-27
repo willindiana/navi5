@@ -28,6 +28,7 @@ program, libcurl and FFmpeg dev packages).
 | `pairing`, `pairing_listener` | Phone form, CSRF/consent, the saved-secret wording shown to users |
 | `smoke_worker` | Worker swaps a password for an issued key only where possible; a supplied key is never re-issued |
 | `play_report` | When a listen counts as a play, one submission per play, no repeat after a timeout, nothing sent under another account |
+| `skip` | Failure kinds; only a song that cannot be played is skipped, at most five in a row, with queue, pause, history and play reports intact |
 | `audio_decode`, `gapless`, `seek`, `seek_integrity`, `playback_audio` | The real player and decoders on generated audio: decoding, errors, joins, exact seeks, the worker's advance |
 | `audio_formats` | Every accepted container and codec: content, length, exact seek and join, 24-bit, cover art, refused formats, truncated and damaged files |
 | `transport_tls` | Certificate/hostname verification, redirect refusal |

@@ -14,6 +14,13 @@ const std::unordered_map<std::string, const char *> &thai_table()
         /* v1.0: Play Next, queue view, logout, QR-first login */
         {"Spill neste", "เล่นถัดไป"},
         {"Spilles neste:", "เล่นถัดไป:"},
+        {"Denne sangen kan ikke spilles av.", "เล่นเพลงนี้ไม่ได้"},
+        {"Serveren fant ikke denne sangen.", "เซิร์ฟเวอร์ไม่พบเพลงนี้"},
+        {"Ingen kontakt med serveren. Kontroller nettverket.", "ไม่มีการเชื่อมต่อกับเซิร์ฟเวอร์ ตรวจสอบเครือข่าย"},
+        {"Serveren svarte med en feil. Prøv igjen senere.", "เซิร์ฟเวอร์แจ้งข้อผิดพลาด ลองอีกครั้งภายหลัง"},
+        {"Serveren avviste tilgangen. Logg inn på nytt.", "เซิร์ฟเวอร์ปฏิเสธการเข้าถึง ลงชื่อเข้าใช้อีกครั้ง"},
+        {"Lydutgangen på konsollen sviktet. Prøv igjen.", "เอาต์พุตเสียงของเครื่องขัดข้อง ลองอีกครั้ง"},
+        {"Kan ikke spilles, hoppet over:", "เล่นไม่ได้ ข้าม:"},
         {"Henter spor …", "กำลังโหลดเพลง …"},
         {"Kunne ikke laste spor til køen", "ไม่สามารถโหลดเพลงเข้าคิวได้"},
         {"Køen er full (20000 spor)", "คิวเต็มแล้ว (20000 เพลง)"},

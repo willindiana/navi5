@@ -14,6 +14,13 @@ const std::unordered_map<std::string, const char *> &spanish_table()
         /* v1.0: Play Next, queue view, logout, QR-first login */
         {"Spill neste", "Reproducir a continuación"},
         {"Spilles neste:", "A continuación:"},
+        {"Denne sangen kan ikke spilles av.", "Esta canción no se puede reproducir."},
+        {"Serveren fant ikke denne sangen.", "El servidor no encontró esta canción."},
+        {"Ingen kontakt med serveren. Kontroller nettverket.", "Sin conexión con el servidor. Comprueba la red."},
+        {"Serveren svarte med en feil. Prøv igjen senere.", "El servidor informó de un error. Inténtalo más tarde."},
+        {"Serveren avviste tilgangen. Logg inn på nytt.", "El servidor denegó el acceso. Inicia sesión de nuevo."},
+        {"Lydutgangen på konsollen sviktet. Prøv igjen.", "Falló la salida de audio de la consola. Inténtalo de nuevo."},
+        {"Kan ikke spilles, hoppet over:", "No se puede reproducir, omitida:"},
         {"Henter spor …", "Cargando pistas …"},
         {"Kunne ikke laste spor til køen", "No se pudieron cargar las pistas para la cola"},
         {"Køen er full (20000 spor)", "La cola está llena (20000 pistas)"},

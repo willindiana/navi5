@@ -4,6 +4,7 @@
  */
 #include "audio_player.h"
 #include "audio_formats.h"
+#include "stream_source.h"
 #include "../../engine/media/include/evo_thread.h"
 #include <algorithm>
 #include <array>
@@ -65,9 +66,12 @@ struct NativeSink : AudioSink {
         return ok;
     }
 };
-struct Failure { const char *message; };
-void require(bool ok, const char *message) {
-    if (!ok) throw Failure{message};
+struct Failure {
+    const char *message;
+    AudioError code = AudioError::none; // Overrides the stage it happened in.
+};
+void require(bool ok, const char *message, AudioError code = AudioError::none) {
+    if (!ok) throw Failure{message, code};
 }
 
 // Only this object sees credential URL. FFmpeg gets bytes, no URL,
@@ -94,6 +98,8 @@ struct Stream {
     int64_t offset = 0, requested_offset = 0, length = -1, range_start = -1;
     int64_t range_end = -1, content_length = -1, received = 0, known_length = -1;
     bool ranged = false, saw_range = false, saw_length = false, invalid_headers = false;
+    bool document = false; // The body is a message, not audio; it is kept in reply.
+    std::string reply;
     Stream &active() { return replacement ? replacement->active() : *this; }
     static bool number(const std::string &s, size_t &i, int64_t &value) {
         size_t begin = i;
@@ -117,7 +123,7 @@ struct Stream {
         std::string line(p, n);
         if (line.rfind("HTTP/", 0) == 0) {
             s.range_start = s.range_end = s.length = s.content_length = -1;
-            s.saw_range = s.saw_length = s.invalid_headers = false;
+            s.saw_range = s.saw_length = s.invalid_headers = s.document = false;
         }
         auto value = [&](size_t prefix) {
             std::string v = line.substr(prefix);
@@ -133,6 +139,7 @@ struct Stream {
             s.saw_length = true;
             if (!s.ranged) s.length = s.content_length;
         }
+        if (line.size() >= 13 && strncasecmp(line.c_str(), "Content-Type:", 13) == 0) s.document = document_type(value(13));
         if (line.size() >= 14 && strncasecmp(line.c_str(), "Content-Range:", 14) == 0) {
             std::string v = value(14);
             size_t i = 6;
@@ -170,6 +177,11 @@ struct Stream {
         auto &s = *static_cast<Stream *>(opaque);
         long status = 0;
         curl_easy_getinfo(s.easy, CURLINFO_RESPONSE_CODE, &status);
+        if (!s.cancel && s.document && status == 200) {
+            if (size && count > (64 * 1024 - s.reply.size()) / size) return 0;
+            s.reply.append(p, size * count);
+            return size * count;
+        }
         if (s.cancel || !s.valid_extent() || (s.ranged ? status != 206 : status != 200)) return 0;
         if (size && count > (s.bytes.size() - s.used) / size) {
             s.paused = true;
@@ -337,7 +349,7 @@ struct Stream {
                     s.done = true;
                     s.failed = msg->data.result != CURLE_OK || !s.valid_extent() ||
                         (s.ranged ? status != 206 || s.received != s.length - s.range_start : status != 200) ||
-                        (s.saw_length && s.received != s.content_length);
+                        (s.saw_length && s.received != s.content_length) || s.document;
                     if (!s.ranged && !s.failed) {
                         curl_off_t length = -1;
                         if (curl_easy_getinfo(s.easy, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &length) == CURLE_OK)
@@ -351,6 +363,11 @@ struct Stream {
                             msg->data.result == CURLE_PARTIAL_FILE ? "HTTP transfer incomplete" :
                             msg->data.result == CURLE_SSL_CACERT_BADFILE ? "HTTPS CA bundle unavailable or invalid" :
                             "HTTP transfer failed";
+                        if (s.document && status == 200) {
+                            s.error = document_error(s.reply);
+                            s.message = s.error == AudioError::auth ? "HTTP authorization failed" :
+                                s.error == AudioError::missing ? "Song not available on server" : "Server sent a message, not audio";
+                        }
                     }
                 }
             }
@@ -450,15 +467,15 @@ struct PcmProducer {
             stream->open(url, target >= 0 ? 0 : -1);
             code = AudioError::demux;
             Decode d;
-            require(d.frame && d.packet, "Audio allocation failed");
+            require(d.frame && d.packet, "Audio allocation failed", AudioError::output);
             auto *buffer = static_cast<uint8_t *>(av_malloc(32768));
-            require(buffer != nullptr, "Audio allocation failed");
+            require(buffer != nullptr, "Audio allocation failed", AudioError::output);
             d.io = avio_alloc_context(buffer, 32768, 0, stream.get(), Stream::read, nullptr, Stream::seek);
             if (!d.io) av_free(buffer);
-            require(d.io != nullptr, "Audio allocation failed");
+            require(d.io != nullptr, "Audio allocation failed", AudioError::output);
             d.io->seekable = AVIO_SEEKABLE_NORMAL;
             d.format = avformat_alloc_context();
-            require(d.format != nullptr, "Audio allocation failed");
+            require(d.format != nullptr, "Audio allocation failed", AudioError::output);
             d.format->pb = d.io;
             d.format->flags |= AVFMT_FLAG_CUSTOM_IO;
             d.format->io_open = refuse_open;
@@ -527,7 +544,7 @@ struct PcmProducer {
                             d.frame->nb_samples >= 0 && d.frame->nb_samples <= 65536, "Invalid audio frame");
                     if (!d.swr) {
                         d.rate = d.frame->sample_rate; d.sample_format = d.frame->format;
-                        require(av_channel_layout_copy(&d.layout, &d.frame->ch_layout) >= 0, "Audio allocation failed");
+                        require(av_channel_layout_copy(&d.layout, &d.frame->ch_layout) >= 0, "Audio allocation failed", AudioError::output);
                         AVChannelLayout stereo = AV_CHANNEL_LAYOUT_STEREO;
                         require(swr_alloc_set_opts2(&d.swr, &stereo, AV_SAMPLE_FMT_FLT, 48000,
                             &d.frame->ch_layout, static_cast<AVSampleFormat>(d.frame->format), d.frame->sample_rate, 0, nullptr) >= 0 &&
@@ -560,8 +577,9 @@ struct PcmProducer {
             if (d.swr) while (convert(true) > 0) {}
         } catch (const Failure &e) {
             outcome.error = stream && stream->active().failed ? stream->active().message : e.message;
-            outcome.error_code = stream && stream->active().failed ? stream->active().error : code;
-        } catch (...) { outcome.error = "Audio worker failed"; outcome.error_code = code; }
+            outcome.error_code = stream && stream->active().failed ? stream->active().error :
+                e.code != AudioError::none ? e.code : code;
+        } catch (...) { outcome.error = "Audio worker failed"; outcome.error_code = AudioError::output; }
         {
             std::lock_guard<std::mutex> lock(mutex);
             if (stream) {

@@ -5,6 +5,7 @@
  */
 #include "app/i18n.h"
 #include "app/smoke_session.h"
+#include "app/audio_failure.h"
 #include "app/spawn.h"
 #include "app/pairing_flow.h"
 #include "app/saved_login.h"
@@ -246,6 +247,7 @@ int main()
     ui::QueueView queue_view;
     bool logout_forget = false; // Logout during an unfinished Save: forget right after it.
     uint64_t enqueue_serial = 0;
+    uint64_t skipped_seen = 0;
     std::string toast; // Short confirmation, e.g. Play Next. Fixed local text plus titles only.
     double toast_until = 0;
     ui::Anim toast_alpha;
@@ -394,6 +396,12 @@ int main()
         if (connected && history_seen != playback.history_revision) {
             history_seen = playback.history_revision;
             music.state().history_changed();
+        }
+        if (playback.skipped > skipped_seen) {
+            skipped_seen = playback.skipped;
+            toast = std::string(T("Kan ikke spilles, hoppet over:")) + " " +
+                (playback.skipped_title.empty() ? T("Uten tittel") : playback.skipped_title);
+            toast_until = art::now() + 6;
         }
         for (auto &result : results) {
             if (result.generation != generation) continue;
@@ -718,7 +726,7 @@ int main()
             case app::AudioState::playing: status = T("Spiller"); break;
             case app::AudioState::paused: status = T("Pause"); break;
             case app::AudioState::ended: status = T("Ferdig"); break;
-            case app::AudioState::error: status = T("Lydfeil. Kontroller nettverk, CA-fil og format."); break;
+            case app::AudioState::error: status = T(app::audio_failure_key(audio)); break;
             default: break;
             }
 #ifdef NAVI5_DEV_TOOLS

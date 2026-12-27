@@ -14,6 +14,13 @@ const std::unordered_map<std::string, const char *> &japanese_table()
         /* v1.0: Play Next, queue view, logout, QR-first login */
         {"Spill neste", "次に再生"},
         {"Spilles neste:", "次に再生:"},
+        {"Denne sangen kan ikke spilles av.", "この曲は再生できません。"},
+        {"Serveren fant ikke denne sangen.", "サーバーでこの曲が見つかりませんでした。"},
+        {"Ingen kontakt med serveren. Kontroller nettverket.", "サーバーに接続できません。ネットワークを確認してください。"},
+        {"Serveren svarte med en feil. Prøv igjen senere.", "サーバーでエラーが発生しました。後でもう一度お試しください。"},
+        {"Serveren avviste tilgangen. Logg inn på nytt.", "サーバーがアクセスを拒否しました。もう一度サインインしてください。"},
+        {"Lydutgangen på konsollen sviktet. Prøv igjen.", "本体の音声出力でエラーが発生しました。もう一度お試しください。"},
+        {"Kan ikke spilles, hoppet over:", "再生できないためスキップ:"},
         {"Henter spor …", "曲を読み込み中 …"},
         {"Kunne ikke laste spor til køen", "キューに曲を読み込めませんでした"},
         {"Køen er full (20000 spor)", "キューがいっぱいです（20000曲）"},

@@ -13,6 +13,21 @@ assert os.path.getsize('large.flac') > 16 * 1024 * 1024
 drop_ranges = []
 
 
+def failed(code, message):
+    return ('{"subsonic-response":{"status":"failed","version":"1.16.1","type":"navidrome",'
+            f'"error":{{"code":{code},"message":"{message}"}}}}}}').encode()
+
+
+# HTTP 200 without audio: how Navidrome reports errors, and what a proxy may send.
+documents = {
+    '/gone': ('application/json', failed(70, 'data not found')),
+    '/lost': ('application/json', failed(0, 'Internal Server Error')),
+    '/refused': ('application/json', failed(40, 'Wrong username or password')),
+    '/gone-xml': ('application/xml', b'<subsonic-response status="failed"><error code="70" message="x"/></subsonic-response>'),
+    '/portal': ('text/html; charset=utf-8', b'<html>Sign in</html>' + b' ' * 300000),
+}
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *_):
         pass
@@ -27,6 +42,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 self.end_headers()
             elif self.path in ('/denied', '/unauthorized'):
                 self.send_error(403 if self.path == '/denied' else 401)
+            elif self.path in documents:
+                kind, body = documents[self.path]
+                self.send_response(200)
+                self.send_header('Content-Type', kind)
+                self.end_headers()
+                self.wfile.write(body)
             elif self.path == '/bad':
                 self.send_response(200)
                 self.end_headers()

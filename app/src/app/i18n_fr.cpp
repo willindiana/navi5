@@ -14,6 +14,13 @@ const std::unordered_map<std::string, const char *> &french_table()
         /* v1.0: Play Next, queue view, logout, QR-first login */
         {"Spill neste", "Lire ensuite"},
         {"Spilles neste:", "Lecture ensuite :"},
+        {"Denne sangen kan ikke spilles av.", "Ce titre ne peut pas être lu."},
+        {"Serveren fant ikke denne sangen.", "Le serveur n'a pas trouvé ce titre."},
+        {"Ingen kontakt med serveren. Kontroller nettverket.", "Aucune connexion au serveur. Vérifiez le réseau."},
+        {"Serveren svarte med en feil. Prøv igjen senere.", "Le serveur a signalé une erreur. Réessayez plus tard."},
+        {"Serveren avviste tilgangen. Logg inn på nytt.", "Le serveur a refusé l'accès. Reconnectez-vous."},
+        {"Lydutgangen på konsollen sviktet. Prøv igjen.", "La sortie audio de la console a échoué. Réessayez."},
+        {"Kan ikke spilles, hoppet over:", "Lecture impossible, titre ignoré :"},
         {"Henter spor …", "Chargement des titres …"},
         {"Kunne ikke laste spor til køen", "Impossible de charger les titres pour la file d’attente"},
         {"Køen er full (20000 spor)", "La file d’attente est pleine (20000 titres)"},
