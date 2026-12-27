@@ -3,6 +3,7 @@
  */
 #pragma once
 #include "app/server_url.h"
+#include "app/fanart.h"
 #include "app/recent_contexts.h"
 #include "app/audio_player.h"
 #include "app/play_queue.h"
@@ -31,6 +32,7 @@ public:
     ui::music::Item context; // Last successfully loaded explicit queue; raw cover ID only.
     bool queue(const subsonic::Client &, const ui::music::PlayIntent &, PlayQueue &,
                const std::function<bool()> &stale = {}, std::string *error = nullptr);
+    std::string album_artist_id; // Album artist of the last loaded album page; may be empty.
 private:
     std::map<std::string, ui::music::Page> cache_;
     std::optional<std::vector<ui::music::Item>> playlists_;
@@ -89,9 +91,10 @@ struct AudioEpoch {
 };
 using ui::music::QueueRow;
 using ui::music::QueueWindow;
+struct ArtistImages { std::string portrait, backdrop; };
 struct Mailbox {
     std::mutex mutex;
-    std::condition_variable wake, browse_wake;
+    std::condition_variable wake, browse_wake, art_wake;
     std::shared_ptr<AudioEpoch> epoch = std::make_shared<AudioEpoch>();
     std::shared_ptr<const subsonic::Client> browse_client;
     std::vector<ui::music::Item> recent_contexts;
@@ -115,9 +118,18 @@ struct Mailbox {
     AudioStatus audio;
     std::string song_id, title, artist, artwork_url, next_title;
     std::string artist_id, portrait_url, backdrop_url;
+    // Artwork worker input: account scope for its file, the first other artist coming up
+    // in the queue, and the artist of the last opened album or artist page.
+    std::string account_scope, next_artist_id, page_artist_id;
+    bool art_poke = false;
+    // Known images of this account by artist ID; the artwork worker fills it.
+    std::map<std::string, ArtistImages> artist_images;
+    // Mutex held. Derives portrait_url, backdrop_url and backdrops_ahead from the above.
+    void refresh_art();
+    void clear_art(); // Mutex held. Forgets everything of the account.
     // fanart.tv images likely to be shown soon (at most 4, soonest first): the UI fetches them ahead.
     std::vector<std::string> backdrops_ahead;
-    std::string fanart_personal_key;   /* UI-thread setting copy; worker reads under mutex. */
+    std::string fanart_personal_key;   /* UI-thread setting copy; artwork worker reads under mutex. */
     int duration = 0;
     bool shuffle_enabled = false, shuffle_pending = false, shuffle_error = false;
     // Published only while watched; worker rebuilds on change, never per frame.
@@ -167,9 +179,11 @@ struct PlaybackSnapshot {
 // With `send`, a password login to a server that can issue API keys swaps to a
 // freshly issued key (subsonic/api_key.h); without it passwords are never upgraded.
 // `fanart_send` carries the optional fanart.tv lookups (default: `send`), with a
-// back-off after a failed lookup that starts at `fanart_backoff`.
+// back-off after a failed lookup that starts at `fanart_backoff` (fanart.h). Their
+// answers are kept in the file `fanart_store`; an empty path keeps nothing.
 bool start_worker(const std::shared_ptr<Mailbox> &, subsonic::HttpGet,
                   std::shared_ptr<AudioPlayer> player = {}, subsonic::HttpSend send = {},
                   subsonic::HttpSend fanart_send = {},
-                  std::chrono::milliseconds fanart_backoff = std::chrono::minutes(1));
+                  std::chrono::milliseconds fanart_backoff = fanart::retry_first,
+                  std::string fanart_store = {});
 } // namespace app::smoke

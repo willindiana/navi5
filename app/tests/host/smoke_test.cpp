@@ -3,6 +3,8 @@
  */
 #include "app/smoke_session.h"
 #include "app/fanart.h"
+#include "app/fanart_store.h"
+#include <ctime>
 #include <cassert>
 #include <algorithm>
 #include <chrono>
@@ -475,7 +477,7 @@ void fanart_failover_worker()
         if (code == 0) return subsonic::HttpResponse{0, "", "HTTP transport failed", subsonic::LoginFailure::Timeout};
         return subsonic::HttpResponse{code, "{}", {}};
     };
-    const auto backoff = std::chrono::milliseconds(200);   // doubles per failure: 200, 400, 800, 1600 ms
+    const auto backoff = std::chrono::milliseconds(200);   // doubles per failure; after 401 or 429 at least 12 times this
     assert(start_worker(box, http, player, {}, fanart_send, backoff));
     Command login; login.kind = Command::Login; login.generation = box->reset();
     login.server = "https://example.invalid"; login.username = login.password = "fixture";
@@ -511,6 +513,361 @@ void fanart_failover_worker()
     std::this_thread::sleep_for(backoff * 2);
     assert(fanart_requests == found + 1 && art().first == "https://example.invalid/portrait.jpg" && art().second.empty());
     { std::lock_guard<std::mutex> l(box->mutex); box->quit = true; box->wake.notify_one(); box->browse_wake.notify_one(); }
+}
+// One artist per letter a-f. Album "al-aab" is by artist a and holds songs by a, a and b.
+std::string fixture_mbid(const std::string &artist) { return "123e4567-e89b-12d3-a456-42661417400" + artist; }
+std::string fixture_image(const std::string &artist) { return "https://assets.fanart.tv/" + fixture_mbid(artist) + ".jpg"; }
+std::string fixture_portrait(const std::string &artist) { return "https://example.invalid/portrait-" + artist + ".jpg"; }
+struct ArtServer {
+    using clock = std::chrono::steady_clock;
+    std::mutex m;
+    std::vector<std::string> calls; // "info:a", "fanart:a", in order.
+    std::vector<clock::time_point> fanart_times;
+    std::set<std::string> no_image;
+    std::atomic<int> fanart_code{200};
+    std::atomic<bool> info_ok{true};
+    Gate page_gate, info_gate, fanart_gate;
+    std::vector<std::string> log() { std::lock_guard<std::mutex> l(m); return calls; }
+    int count(const std::string &call) { std::lock_guard<std::mutex> l(m); return int(std::count(calls.begin(), calls.end(), call)); }
+    subsonic::HttpResponse get(const std::string &url) {
+        const auto ok = [](const std::string &body) {
+            return subsonic::HttpResponse{200, R"({"subsonic-response":{"status":"ok")" + body + "}}", {}};
+        };
+        if (url.find("getAlbum?") != std::string::npos) {
+            const auto at = url.find("id=al-") + 6;
+            const std::string letters = url.substr(at, url.find('&', at) - at);
+            page_gate.pass();
+            std::string body = R"(,"album":{"id":"al","name":"Album","artist":"Artist","artistId":")" + letters.substr(0, 1) + R"(","song":[)";
+            for (size_t i = 0; i < letters.size(); ++i)
+                body += (i ? "," : "") + (R"({"id":"song)" + std::to_string(i)) + R"(","title":"Song","artistId":")" + letters[i] + "\"}";
+            return ok(body + "]}");
+        }
+        if (url.find("getArtist?") != std::string::npos) {
+            const auto at = url.find("id=", url.find("getArtist?")) + 3;
+            return ok(R"(,"artist":{"id":")" + url.substr(at, 1) + R"(","name":"Artist","album":[{"id":"al-e","name":"Other","artistId":"e"}]})");
+        }
+        if (url.find("getArtistInfo2?") != std::string::npos) {
+            const std::string artist = url.substr(url.find("id=", url.find("getArtistInfo2?")) + 3, 1);
+            { std::lock_guard<std::mutex> l(m); calls.push_back("info:" + artist); }
+            info_gate.pass();
+            if (!info_ok) return {0, "", "HTTP transport failed", subsonic::LoginFailure::Timeout};
+            return ok(R"(,"artistInfo2":{"musicBrainzId":")" + fixture_mbid(artist) + R"(","mediumImageUrl":")" + fixture_portrait(artist) + "\"}");
+        }
+        return ok("");
+    }
+    subsonic::HttpResponse fanart(const std::string &url) {
+        const std::string artist(1, url.back());
+        assert(url == "https://webservice.fanart.tv/v3.2/music/" + fixture_mbid(artist));
+        bool none;
+        { std::lock_guard<std::mutex> l(m); calls.push_back("fanart:" + artist); fanart_times.push_back(clock::now()); none = no_image.count(artist); }
+        fanart_gate.pass();
+        if (fanart_code == 0) return {0, "", "HTTP transport failed", subsonic::LoginFailure::Timeout};
+        if (fanart_code != 200) return {fanart_code, "{}", {}};
+        if (none) return {404, "{}", {}};
+        return {200, R"({"artistbackground":[{"url":")" + fixture_image(artist) + R"(","width":1920,"height":1080,"likes":1}]})", {}};
+    }
+};
+struct ArtSession {
+    std::shared_ptr<ArtServer> server = std::make_shared<ArtServer>();
+    std::shared_ptr<Mailbox> box = std::make_shared<Mailbox>();
+    std::shared_ptr<FakePlayer> player = std::make_shared<FakePlayer>();
+    void start(const std::string &store = {}, std::chrono::milliseconds retry = std::chrono::milliseconds(50)) {
+        assert(start_worker(box, [s = server](const std::string &url) { return s->get(url); }, player, {},
+            [s = server](const std::string &, const std::string &url, const std::vector<std::string> &, const std::string &) { return s->fanart(url); },
+            retry, store));
+    }
+    void login(const std::string &user = "fixture") {
+        Command c; c.kind = Command::Login; c.generation = box->reset();
+        c.server = "https://example.invalid"; c.username = user; c.password = "secret-fixture";
+        assert(box->send(c));
+        assert(eventually([&] { std::lock_guard<std::mutex> l(box->mutex); return bool(box->browse_client); }));
+    }
+    uint64_t generation() { std::lock_guard<std::mutex> l(box->mutex); return box->generation; }
+    void open(View view, const std::string &id) {
+        Command c; c.kind = Command::Browse; c.generation = generation(); c.request.view = view; c.request.parent_id = id;
+        assert(box->send(c));
+    }
+    void play(const std::string &album) {
+        Command c; c.kind = Command::Play; c.generation = generation();
+        c.play.context = View::AlbumTracks; c.play.context_id = album; assert(box->send(c));
+    }
+    struct Shown { std::string artist, next, portrait, backdrop; std::vector<std::string> ahead; };
+    Shown shown() {
+        std::lock_guard<std::mutex> l(box->mutex);
+        return {box->artist_id, box->next_artist_id, box->portrait_url, box->backdrop_url, box->backdrops_ahead};
+    }
+    bool shows(const std::string &artist) {
+        return eventually([&] { const auto s = shown(); return s.artist == artist && s.backdrop == fixture_image(artist); });
+    }
+    bool ahead(const std::vector<std::string> &artists) {
+        std::vector<std::string> urls;
+        for (const auto &a : artists) urls.push_back(fixture_image(a));
+        return eventually([&] { return shown().ahead == urls; });
+    }
+    bool asked(const std::string &call, int times = 1) { return eventually([&] { return server->count(call) == times; }); }
+    // Returns once every worker thread has let go of the mailbox (and flushed its file).
+    void stop() {
+        { std::lock_guard<std::mutex> l(box->mutex); box->quit = true; }
+        box->wake.notify_all(); box->browse_wake.notify_all(); box->art_wake.notify_all();
+        assert(eventually([&] { return box.use_count() == 1; }));
+    }
+};
+struct TempStore {
+    char path[40] = "build/host-tests/fanart-XXXXXX";
+    TempStore() { const int fd = mkstemp(path); assert(fd >= 0); close(fd); unlink(path); }
+    ~TempStore() { unlink(path); }
+    std::string text() const { std::ifstream f(path); return {std::istreambuf_iterator<char>(f), {}}; }
+    void write(const std::string &body) const { std::ofstream(path) << body; }
+};
+void art_lookahead_worker()
+{
+    ArtSession s; s.start(); s.login();
+    // A page that takes forever to load does not hold up the playing song's artwork.
+    s.server->page_gate.arm();
+    s.open(View::AlbumTracks, "al-f");
+    s.server->page_gate.wait_entered();
+    s.play("al-aaab");
+    assert(s.shows("a") && s.shown().portrait == fixture_portrait("a"));
+    // The next different artist is resolved before its song starts.
+    assert(s.ahead({"b"}));
+    assert(s.server->log() == std::vector<std::string>({"info:a", "fanart:a", "info:b", "fanart:b"}));
+    // When it starts, both images are there in the same publication as the song.
+    { std::lock_guard<std::mutex> l(s.player->m); s.player->track = 3; }
+    ArtSession::Shown now;
+    do { now = s.shown(); assert(now.artist == "a" || now.artist == "b"); } while (now.artist != "b");
+    assert(now.backdrop == fixture_image("b") && now.portrait == fixture_portrait("b") && now.ahead.empty());
+    assert(s.server->log().size() == 4); // The blocked page's artist was not looked up.
+    // It is, once the page has loaded: an album's artist, then an artist page's own.
+    s.server->page_gate.release();
+    assert(s.ahead({"f"}));
+    s.open(View::ArtistAlbums, "c");
+    assert(s.ahead({"c"}));
+    assert(s.server->count("info:e") == 0); // Never the artists of rows in a list.
+    s.stop();
+    // Ten songs ahead are considered, not the eleventh.
+    for (const auto &[album, next] : std::map<std::string, std::string>{
+             {"al-" + std::string(10, 'a') + "b", "b"}, {"al-" + std::string(11, 'a') + "b", ""}}) {
+        ArtSession far; far.start(); far.login(); far.play(album);
+        assert(far.shows("a") && far.shown().next == next);
+        far.stop();
+    }
+}
+// The UI decides on a background with the song's first frame and drops prefetched images
+// that leave the list, so neither may flicker while songs change and lookups run.
+void art_publication_worker()
+{
+    TempStore file;
+    ArtSession s; s.start(file.path); s.login();
+    s.play("al-aabbcc");
+    assert(s.shows("a") && s.ahead({"b"}) && s.shown().portrait == fixture_portrait("a"));
+    // Watches every state between here and `done`, under the mailbox lock.
+    std::atomic<bool> done{false};
+    std::set<std::string> songs;
+    std::thread watch([&] {
+        while (!done) {
+            std::lock_guard<std::mutex> l(s.box->mutex);
+            const auto &box = *s.box;
+            songs.insert(box.song_id);
+            assert(box.backdrop_url == fixture_image(box.artist_id) && box.portrait_url == fixture_portrait(box.artist_id));
+            const auto listed = [&](const char *artist) {
+                return std::count(box.backdrops_ahead.begin(), box.backdrops_ahead.end(), fixture_image(artist)) == 1; };
+            if (box.artist_id == "a") assert(listed("b")); // Until it is current, whatever else is looked up.
+            if (box.artist_id == "b") assert(!listed("b"));
+        }
+    });
+    const auto advance = [&](uint64_t track) {
+        { std::lock_guard<std::mutex> l(s.player->m); s.player->track = track; }
+        assert(eventually([&] { std::lock_guard<std::mutex> l(s.box->mutex); return s.box->song_id == "song" + std::to_string(track); }));
+    };
+    s.server->info_gate.arm();
+    s.open(View::ArtistAlbums, "d"); s.server->info_gate.wait_entered();
+    advance(1); // Same artist, with a lookup in progress.
+    s.server->info_gate.release();
+    assert(s.ahead({"b", "d"}));
+    s.open(View::ArtistAlbums, "f"); assert(s.ahead({"b", "f"}));
+    advance(2);
+    assert(s.ahead({"c", "f"}));
+    advance(3); advance(4);
+    done = true; watch.join();
+    assert(songs == std::set<std::string>({"song0", "song1", "song2", "song3", "song4"}));
+    s.stop();
+    // A stored image and the portrait appear together or image first; when the server has a new
+    // MusicBrainz ID the stored image stays up until fanart.tv has answered for that one.
+    {
+        fanart::Store store(file.path);
+        assert(store.put(app::RecentContexts::scope("https://example.invalid", "fixture"), "a",
+                         {fixture_mbid("f"), fixture_image("f"), "", int64_t(std::time(nullptr))}) && store.save());
+    }
+    ArtSession again; again.start(file.path); again.login();
+    again.server->fanart_gate.arm();
+    again.play("al-a");
+    assert(eventually([&] { const auto now = again.shown(); assert(now.artist.empty() || now.backdrop == fixture_image("f")); return !now.portrait.empty(); }));
+    again.server->fanart_gate.wait_entered();
+    assert(again.shown().backdrop == fixture_image("f") && again.shown().portrait == fixture_portrait("a"));
+    again.server->fanart_gate.release();
+    assert(again.shows("a"));
+    again.stop();
+}
+void art_priority_worker()
+{
+    ArtSession s; s.start(); s.login();
+    s.server->info_gate.arm();
+    s.open(View::ArtistAlbums, "c");
+    s.server->info_gate.wait_entered();
+    s.open(View::ArtistAlbums, "d");
+    s.open(View::ArtistAlbums, "e"); // Newest page wins: d may be skipped, c and d never pile up.
+    assert(eventually([&] { std::lock_guard<std::mutex> l(s.box->mutex); return s.box->page_artist_id == "e"; }));
+    s.play("al-ab");
+    assert(eventually([&] { const auto now = s.shown(); return now.artist == "a" && now.next == "b"; }));
+    s.server->info_gate.release();
+    assert(s.ahead({"b", "e"})); // Soonest first.
+    assert(s.server->log() == std::vector<std::string>({"info:c", "info:a", "fanart:a", "info:b", "fanart:b", "info:e", "fanart:e"}));
+    s.stop();
+}
+void art_store_worker()
+{
+    TempStore file;
+    { // First run: found (a, b) and "no image" (d).
+        ArtSession s; s.server->no_image = {"d"}; s.start(file.path); s.login();
+        s.play("al-ab"); assert(s.shows("a") && s.ahead({"b"}));
+        s.open(View::ArtistAlbums, "d"); assert(s.asked("fanart:d"));
+        s.stop();
+        struct stat st; assert(stat(file.path, &st) == 0 && (st.st_mode & 0777) == 0600);
+        const std::string text = file.text();
+        for (const char *secret : {"example.invalid", "portrait", "fixture-key", "secret-fixture", "\"fixture\""})
+            assert(text.find(secret) == std::string::npos);
+        assert(text.find(fixture_image("a")) != std::string::npos);
+    }
+    { // After a restart the images show while the server hangs, and fanart.tv is not asked.
+        ArtSession s; s.server->no_image = {"d"}; s.start(file.path); s.login();
+        s.server->info_gate.arm();
+        s.play("al-ab"); s.server->info_gate.wait_entered();
+        assert(s.shows("a") && s.ahead({"b"}) && s.shown().portrait.empty());
+        assert(s.server->log() == std::vector<std::string>{"info:a"});
+        s.server->info_gate.release();
+        s.open(View::ArtistAlbums, "d"); assert(s.asked("info:d"));
+        assert(eventually([&] { return s.shown().portrait == fixture_portrait("a"); }));
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        for (const char *artist : {"a", "b", "d"}) assert(s.server->count(std::string("fanart:") + artist) == 0);
+        // Another account on the same server sees nothing of it, on screen or from the file.
+        s.server->info_ok = false;
+        s.box->reset();
+        { const auto now = s.shown(); assert(now.artist.empty() && now.portrait.empty() && now.backdrop.empty() && now.ahead.empty()); }
+        { std::lock_guard<std::mutex> l(s.box->mutex); assert(s.box->artist_images.empty() && s.box->account_scope.empty() && s.box->page_artist_id.empty()); }
+        const int before = s.server->count("info:a");
+        s.login("other"); s.play("al-ab");
+        assert(eventually([&] { return s.server->count("info:a") > before; }));
+        { const auto now = s.shown(); assert(now.artist == "a" && now.portrait.empty() && now.backdrop.empty() && now.ahead.empty()); }
+        // A failed server answer is retried too.
+        s.server->info_ok = true;
+        assert(s.shows("a"));
+        s.stop();
+    }
+    { // A new personal key asks again about "no image", now and after a restart; found ones stay.
+        const auto set_key = [](ArtSession &s, const char *key) { std::lock_guard<std::mutex> l(s.box->mutex); s.box->fanart_personal_key = key; };
+        ArtSession s; s.server->no_image = {"d"}; s.start(file.path); s.login();
+        s.play("al-a"); assert(s.shows("a"));
+        s.open(View::ArtistAlbums, "d"); assert(s.asked("info:d"));
+        std::this_thread::sleep_for(std::chrono::milliseconds(150)); assert(s.server->count("fanart:d") == 0);
+        set_key(s, "personal-one"); assert(s.asked("fanart:d"));
+        s.stop();
+        assert(file.text().find("personal-one") == std::string::npos);
+        ArtSession same; same.server->no_image = {"d"}; same.start(file.path); set_key(same, "personal-one"); same.login();
+        same.open(View::ArtistAlbums, "d"); assert(same.asked("info:d"));
+        std::this_thread::sleep_for(std::chrono::milliseconds(150)); assert(same.server->count("fanart:d") == 0);
+        same.stop();
+        ArtSession other; other.start(file.path); set_key(other, "personal-two"); other.login();
+        other.open(View::ArtistAlbums, "d"); assert(other.ahead({"d"}) && other.server->count("fanart:d") == 1);
+        other.play("al-a"); assert(other.shows("a") && other.server->count("fanart:a") == 0);
+        other.stop();
+    }
+}
+void art_store_expiry()
+{
+    using fanart::Store;
+    const auto now = int64_t(std::time(nullptr));
+    const auto scope = app::RecentContexts::scope("https://example.invalid", "fixture");
+    const auto entry = [](const std::string &artist, bool found, int64_t time) {
+        return Store::Entry{fixture_mbid(artist), found ? fixture_image(artist) : "", "", time};
+    };
+    assert(entry("a", true, now - Store::found_seconds + 1).valid(now, "") && !entry("a", true, now - Store::found_seconds).valid(now, ""));
+    assert(entry("a", false, now - Store::none_seconds + 1).valid(now, "") && !entry("a", false, now - Store::none_seconds).valid(now, ""));
+    assert(!entry("a", true, now + 1).valid(now, "") && !entry("a", false, now + 1).valid(now, ""));
+    const auto tag = Store::key_tag("personal-one");
+    assert(tag.size() == 16 && Store::key_tag("").empty() && tag != Store::key_tag("personal-two"));
+    assert(!entry("a", false, now).valid(now, tag) && entry("a", true, now).valid(now, tag));
+    TempStore file;
+    {
+        Store store(file.path);
+        assert(store.put(scope, "a", entry("a", true, now - Store::found_seconds - 60)));
+        assert(store.put(scope, "b", entry("b", false, now - Store::none_seconds - 60)));
+        assert(store.put(scope, "c", entry("c", true, now + 86400)));
+        assert(store.put(scope, "d", entry("d", false, now - 60)));
+        assert(!store.put({}, "e", entry("e", true, now)) && !store.put(scope, "", entry("e", true, now)));
+        auto bad = entry("e", true, now); bad.url = "https://assets.fanart.tv.evil.invalid/x.jpg"; assert(!store.put(scope, "e", bad));
+        assert(store.save() && !Store({}).put(scope, "a", entry("a", true, now)));
+    }
+    {
+        // Expired and future answers are asked again (straight away, the ID is known); a valid one is not.
+        ArtSession s; s.server->info_ok = false; s.start(file.path); s.login();
+        for (const char *artist : {"a", "b", "c"}) { s.open(View::ArtistAlbums, artist); assert(s.ahead({artist})); }
+        s.open(View::ArtistAlbums, "d"); assert(eventually([&] { return s.server->count("info:d") > 0; }));
+        assert(s.server->count("fanart:d") == 0 && s.server->log()[0] == "fanart:a");
+        s.stop();
+        for (const auto &[artist, stored] : Store(file.path).account(scope)) assert(stored.valid(now + 60, "") && stored.url.empty() == (artist == "d"));
+    }
+    // Rows that fail the checks are dropped, the rest is kept.
+    const auto row = [&](const std::string &artist, const std::string &mbid, const std::string &url, const std::string &time) {
+        return "{\"account\":\"" + scope + "\",\"artist\":\"" + artist + "\",\"mbid\":\"" + mbid + "\",\"url\":\"" + url + "\",\"key\":\"\",\"time\":" + time + "}";
+    };
+    file.write("{\"artists\":[" + row("a", fixture_mbid("a"), "https://evil.invalid/a.jpg", "1") + "," + row("b", "../b", fixture_image("b"), "1") + "," +
+               row("c", fixture_mbid("c"), fixture_image("c"), "-1") + "," + row("d", fixture_mbid("d"), fixture_image("d"), "\\\"1\\\"") + "]}");
+    assert(Store(file.path).account(scope).empty());
+    file.write("{\"artists\":[" + row("a", fixture_mbid("a"), "https://evil.invalid/a.jpg", "1") + ",7," + row("e", fixture_mbid("e"), fixture_image("e"), "1") + "]}");
+    assert(Store(file.path).account(scope).size() == 1 && Store(file.path).account(scope).count("e"));
+    // A corrupt file is an empty cache, and the next answer replaces it.
+    for (const std::string body : {"", "{", "[]", "{\"artists\":7}", "{\"artists\":[" }) { file.write(body); assert(Store(file.path).account(scope).empty()); }
+    { ArtSession s; s.start(file.path); s.login(); s.play("al-a"); assert(s.shows("a")); s.stop(); }
+    assert(Store(file.path).account(scope).count("a"));
+    // Bounded: the oldest go first, after entries from the future.
+    Store full(file.path);
+    assert(full.put(scope, "future", entry("a", true, now + 5000)));
+    for (size_t i = 0; i < Store::capacity; ++i) assert(full.put(scope, "x" + std::to_string(i), entry("a", true, now + 1 + int64_t(i))));
+    assert(full.save());
+    const auto kept = Store(file.path).account(scope);
+    assert(kept.size() == Store::capacity && !kept.count("future") && !kept.count("a") && kept.count("x0"));
+}
+void art_retry_worker()
+{
+    const std::string mbid = fixture_mbid("a");
+    for (int code : {0, 401, 403, 404, 429, 500, 503}) {
+        const auto lookup = fanart::artist_background(mbid, "fixture-key", "", [code](const std::string &, const std::string &, const std::vector<std::string> &, const std::string &) {
+            return subsonic::HttpResponse{code, "{}", {}}; });
+        assert(lookup.refused == (code == 401 || code == 403 || code == 429));
+    }
+    assert(fanart::retry_first * fanart::retry_refused_factor == std::chrono::seconds(60));
+    assert(fanart::retry_first * fanart::retry_max_factor == std::chrono::minutes(16) && fanart::request_timeout_s == 10);
+    using std::chrono::milliseconds;
+    const milliseconds retry(100);
+    const auto gap = [](ArtServer &server, size_t i) { std::lock_guard<std::mutex> l(server.m); return server.fanart_times[i + 1] - server.fanart_times[i]; };
+    const auto asked = [](ArtServer &server) { std::lock_guard<std::mutex> l(server.m); return server.fanart_times.size(); };
+    for (int code : {0, 503}) {
+        // Three artists wait, yet all share one doubling back-off.
+        ArtSession s; s.server->fanart_code = code; s.start({}, retry); s.login();
+        s.open(View::ArtistAlbums, "c"); s.play("al-ab");
+        assert(eventually([&] { return asked(*s.server) >= 4; }));
+        for (int i = 0; i < 3; ++i) assert(gap(*s.server, size_t(i)) >= retry * (1 << i));
+        assert(gap(*s.server, 0) < retry * fanart::retry_refused_factor);
+        s.server->fanart_code = 200; assert(s.shows("a"));
+        s.stop();
+    }
+    for (int code : {401, 403, 429}) {
+        ArtSession s; s.server->fanart_code = code; s.start({}, retry); s.login();
+        s.play("al-ab"); assert(eventually([&] { return asked(*s.server) >= 1; }));
+        s.server->fanart_code = 200; assert(s.shows("a"));
+        assert(gap(*s.server, 0) >= retry * fanart::retry_refused_factor);
+        s.stop();
+    }
 }
 void artist_queue()
 {
@@ -1711,6 +2068,12 @@ int main()
     fanart_metadata();
     portrait_worker();
     fanart_failover_worker();
+    art_lookahead_worker();
+    art_publication_worker();
+    art_priority_worker();
+    art_store_worker();
+    art_store_expiry();
+    art_retry_worker();
     artist_queue();
     history_worker();
     worker_races();

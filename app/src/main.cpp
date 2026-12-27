@@ -205,7 +205,8 @@ int main()
     auto mailbox = std::make_shared<Mailbox>();
     const bool worker = start_worker(mailbox, subsonic::http_get_jf, {}, subsonic::http_send_jf,
         [](const std::string &method, const std::string &url, const std::vector<std::string> &headers,
-           const std::string &body) { return subsonic::http_send_jf_within(app::fanart::request_timeout_s, method, url, headers, body); });
+           const std::string &body) { return subsonic::http_send_jf_within(app::fanart::request_timeout_s, method, url, headers, body); },
+        app::fanart::retry_first, "/download0/navi5/fanart.json");
     uint64_t generation = mailbox->reset();
     {
         std::lock_guard<std::mutex> g(mailbox->mutex);
