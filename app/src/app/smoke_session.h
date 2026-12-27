@@ -115,6 +115,8 @@ struct Mailbox {
     AudioStatus audio;
     std::string song_id, title, artist, artwork_url, next_title;
     std::string artist_id, portrait_url, backdrop_url;
+    // fanart.tv images likely to be shown soon (at most 4, soonest first): the UI fetches them ahead.
+    std::vector<std::string> backdrops_ahead;
     std::string fanart_personal_key;   /* UI-thread setting copy; worker reads under mutex. */
     int duration = 0;
     bool shuffle_enabled = false, shuffle_pending = false, shuffle_error = false;
@@ -135,6 +137,7 @@ struct PlaybackSnapshot {
     uint64_t generation = 0, revision = 0, history_revision = 0;
     AudioStatus audio;
     std::string song_id, title, artist, artwork_url, portrait_url, backdrop_url, next_title;
+    std::vector<std::string> backdrops_ahead;
     int duration = 0;
     bool shuffle_enabled = false, shuffle_pending = false, shuffle_error = false;
     QueueWindow queue;
@@ -152,6 +155,7 @@ struct PlaybackSnapshot {
         generation = box.generation; revision = box.audio_revision; history_revision = box.history_revision;
         audio = box.audio; song_id = box.song_id; title = box.title;
         artist = box.artist; artwork_url = box.artwork_url; portrait_url = box.portrait_url; backdrop_url = box.backdrop_url;
+        backdrops_ahead = box.backdrops_ahead;
         next_title = box.next_title; duration = box.duration;
         shuffle_enabled = box.shuffle_enabled; shuffle_pending = box.shuffle_pending; shuffle_error = box.shuffle_error;
         if (queue.serial != box.queue_window.serial) queue = box.queue_window; // Rows copied on change only.
