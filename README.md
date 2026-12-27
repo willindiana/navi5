@@ -27,6 +27,8 @@
   previous/next and Stop.
 - Play Next for a track, album, playlist or artist, and a queue view to reorder
   or remove what is coming up.
+- Plays are reported to your server: a song counts after half of it or four
+  minutes, whichever comes first. A report that times out is not sent again.
 - Listen to MP3, FLAC, AAC, M4A and Opus through native PS5 audio output.
 - Connect from one login screen: type the server details on the left, or scan
   the QR code on the right; saved login reconnects on launch. The Options menu
@@ -80,6 +82,8 @@ For source builds, tests and private development setup, see
 QR pairing currently uses unencrypted HTTP on your local network. Use only a trusted LAN.
 
 Saved login is stored unencrypted on the console. When your Navidrome server supports API keys (not yet in a stable release as of v0.64.2), Navi5 creates its own revocable key, shown in Navidrome as the player "Navi5 (PS5)", and saves that instead of your password. On other servers the password is saved. Logging out deletes the saved login from the console but cannot revoke the key: delete that player in Navidrome to revoke the console's access.
+
+New keys are created with scrobbling to ListenBrainz or Last.fm allowed, if you linked one in Navidrome. For a "Navi5 (PS5)" player created by an earlier version, turn scrobbling on in that player's settings in Navidrome.
 
 ## Reports
 

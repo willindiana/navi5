@@ -27,6 +27,7 @@ FFmpeg dev packages).
 | `subsonic` | Error 44/42/43 mapping, `tokenInfo`, URL building and redaction |
 | `pairing`, `pairing_listener` | Phone form, CSRF/consent, the saved-secret wording shown to users |
 | `smoke_worker` | Worker swaps a password for an issued key only where possible; a supplied key is never re-issued |
+| `play_report` | When a listen counts as a play, one submission per play, no repeat after a timeout, nothing sent under another account |
 | `transport_tls` | Certificate/hostname verification, redirect refusal |
 | `package_identity`, `deploy_guards`, `stage_dev_login` | DEV `NAVD00001` and PROD `NAVI00001` never mix ID, category, marker or folder; deploy and staging target DEV |
 | `workflow_policy` | No PR/tag triggers, pinned actions, no persisted credentials or secrets, hosts in sync |

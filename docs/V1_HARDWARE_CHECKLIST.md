@@ -172,6 +172,24 @@ For each: the confirmation appears top right ("Playing next: <title>" or
 - [ ] Seek with Play Next items waiting; seek, then open the queue view and edit.
 - [ ] Left/Right across the six controls and Down/Up to the seek bar feel right.
 
+## 9a. Play reporting
+
+Check in Navidrome (Recently Played, play counts, the Now Playing list), with a
+disposable account.
+
+- [ ] R Play a song past the middle: it shows as now playing, then gains exactly
+  one play. A song skipped early gains none.
+- [ ] Seek close to the end of a song just started: no play.
+- [ ] Pause for longer than the song lasts, resume: still one play, at half the song.
+- [ ] A gapless album: one play per song, no gap or stutter when a play is sent.
+- [ ] Previous after the middle of a song, then listen past the middle again: two plays.
+- [ ] Stop the server's network for a minute in the middle of a buffered song:
+  music goes on, no message appears and no song ends up with two plays.
+- [ ] Log out right after a song counted, sign in as another account: that
+  account has no play of the first one's song.
+- [ ] A fresh password sign-in creates a `Navi5 (PS5)` player with scrobbling on;
+  plays reach a linked ListenBrainz or Last.fm account.
+
 ## 10. TV safe area and long strings
 
 - [ ] R On the TV (not Remote Play): login panel, QR, list, status line, queue

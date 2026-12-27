@@ -3,6 +3,8 @@
  */
 #include "app/smoke_session.h"
 #include "subsonic/api_key.h"
+#include "app/play_reporter.h"
+#include "app/play_tracker.h"
 #include "app/spawn.h"
 #include <algorithm>
 #include <chrono>
@@ -655,6 +657,26 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
         };
         std::string title;
         AudioStatus start_error;
+        // Play reporting (play_tracker.h, play_reporter.h); idle without `send`.
+        PlayTracker plays;
+        PlayReporter reports(send);
+        const auto clock = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+        auto account_play = [&](const AudioStatus &status) {
+            const auto *song = queue.current();
+            if (!song || !client) return;
+            const auto report = plays.observe(clock(), status, occurrence, song->duration);
+            if (report.now_playing) reports.now_playing(client, song->id);
+            if (report.played) reports.played(client, song->id, std::chrono::milliseconds(static_cast<long long>(report.age * 1000)));
+        };
+        // Follows the player to `observed`, accounting for each song before leaving it.
+        auto follow = [&](const AudioStatus &status, uint64_t observed) {
+            account_play(status);
+            while (occurrence < observed && queue.on_track_end()) {
+                ++occurrence;
+                title = queue.current()->title;
+                account_play(status);
+            }
+        };
         auto playback_current = [&] {
             std::lock_guard<std::mutex> lock(box->mutex);
             return !box->quit && active == box->generation && playback == box->playback_revision;
@@ -668,6 +690,7 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
             start_error = {}; seek_rejected = false;
             occurrence = 0;
             player.stop(); // Join unlocked; admission lock covers only spawn.
+            plays.start(clock());
             {
                 std::lock_guard<std::mutex> gate(box->epoch->mutex);
                 if (box->epoch->value == active) {
@@ -701,11 +724,15 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
                     shuffle_request.reset(); shuffle_error = false;
                     pending_context.reset();
                 }
+                // What was heard since the last tick still belongs to the song being left.
+                if ((c.kind == Command::Play || c.kind == Command::Stop || c.kind == Command::Next) && advancing)
+                    account_play(player.status());
                 // Next/Previous keep accepted edits; these end the queue they were for.
                 if (c.kind == Command::Play || c.kind == Command::Stop || c.kind == Command::Logout || c.kind == Command::Login) {
                     edits.clear(); cancel_enqueue();
                 }
                 if (c.kind == Command::Logout || c.kind == Command::Login) {
+                    reports.clear(); // Unsent plays end with their account.
                     player.stop(); client.reset(); library = {}; queue = PlayQueue{};
                     advancing = false; title.clear(); start_error = {}; active = c.generation;
                     playback = c.playback_revision;
@@ -773,7 +800,7 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
                         { std::lock_guard<std::mutex> lock(box->mutex); if (c.playback_revision != box->playback_revision) break; }
                         playback = c.playback_revision;
                         const auto observed = player.status();
-                        while (occurrence < observed.track && queue.on_track_end()) ++occurrence;
+                        follow(observed, observed.track);
                         // Authoritative decoded position at handling time, serialized like Seek.
                         auto restart = [&](bool any_position) {
                             std::lock_guard<std::mutex> lock(box->mutex);
@@ -784,7 +811,9 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
                                 !std::isfinite(s.duration) || s.duration <= 0 ||
                                 !(any_position || (std::isfinite(position) && position > previous_restart_seconds))) return false;
                             if (c.playback_revision != box->playback_revision) return false;
-                            return player.seek(0, s.track);
+                            if (!player.seek(0, s.track)) return false;
+                            plays.restart();
+                            return true;
                         };
                         if (restart(false)) break;
                         auto candidate = queue;
@@ -919,6 +948,7 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
                 jf::trace_end();
 #endif
                 if (stale) {
+                    reports.clear();
                     player.stop(); client.reset(); library = {}; queue = PlayQueue{}; advancing = false; title.clear(); start_error = {};
                     edits.clear(); cancel_enqueue();
                 }
@@ -952,10 +982,7 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
             if (history_changed) history.save(); // Worker I/O, never render thread or mailbox lock.
             if (current && advancing && client) {
                 const uint64_t observed = status.state == AudioState::error ? status.error_track : status.track;
-                while (occurrence < observed && queue.on_track_end()) {
-                    ++occurrence;
-                    title = queue.current()->title;
-                }
+                follow(status, observed);
                 if (!edits.empty() && status.state != AudioState::error && status.state != AudioState::ended) {
                     // Same admission rules as live shuffle. A changed immediate successor
                     // must replace the prefetched producer (replace_next bumps next_revision,
