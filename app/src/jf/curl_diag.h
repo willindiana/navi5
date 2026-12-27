@@ -39,7 +39,7 @@ inline thread_local CurlDiag curl_diag;
 #ifdef NAVI5_DEV_TOOLS
 // DEV: the last few requests of every thread, newest last, numbers and the
 // endpoint name only (the last path segment: never host, query or credentials).
-// tag names the thread: B browse worker, P playback/login worker, - others (art).
+// tag names the thread: B browse worker, A artist artwork worker, P playback/login worker, - others (images).
 inline thread_local char request_tag = '-';
 struct RequestLog {
     struct Row {

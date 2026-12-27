@@ -178,9 +178,10 @@ their own personal key in the app, which is sent as `client-key`.
   portrait or blurred cover) instead of widescreen backgrounds; nothing else
   breaks. Revoke the old key once the new release is out, or at once if it is
   being abused.
-- **At run time** the lookup is optional decoration. It has a 5-second
+- **At run time** the lookup is optional decoration. It has a 10-second
   timeout, the server's artwork shows first and stays when fanart.tv fails, and
-  failures back off (from one minute, doubling) before anyone asks again.
+  failures back off (from 5 seconds, doubling to 16 minutes; at least a minute
+  after a rate limit or a rejected key) before anyone asks again.
 
 ## Read-only deployed store verification
 

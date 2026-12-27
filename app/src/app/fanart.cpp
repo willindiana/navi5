@@ -94,6 +94,8 @@ Lookup artist_background(const std::string &music_brainz_id, const std::string &
     if (!response.ok() || response.failure != subsonic::LoginFailure::None || !response.error.empty())
         return {Outcome::Retry, {}, response.status == 401 || response.status == 403 || response.status == 429};
     std::unique_ptr<cJSON, decltype(&cJSON_Delete)> root(cJSON_ParseWithLength(response.body.data(), response.body.size()), &cJSON_Delete);
+    // Not an answer from fanart.tv (cut short, or something else replied): never kept as "no image".
+    if (!cJSON_IsObject(root.get())) return {Outcome::Retry, {}, false};
     const cJSON *images = cJSON_GetObjectItemCaseSensitive(root.get(), "artistbackground");
     if (!cJSON_IsArray(images)) return {};
     int best_likes = -1;

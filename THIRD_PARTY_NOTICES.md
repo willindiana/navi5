@@ -78,8 +78,9 @@ keyed by the artist's MusicBrainz ID. Those images and their metadata remain
 the work of fanart.tv and its contributors; they are not bundled in, shipped
 with or redistributed by this repository. Navi5 is non-commercial free
 software and keeps request volume low: lookups happen only for the artist
-that is playing, results and "no artwork" answers are kept in a small
-per-session cache, and failed lookups back off before anyone asks again. The
+that is playing, the next one in the queue and the album or artist page that was
+opened last. Images are kept on the console, as are answers (30 days, or 7 days
+for "no artwork"), and failed lookups back off before anyone asks again. The
 fanart.tv project key in release builds identifies the app and is public by
 design (see [docs/CI_RELEASE.md](docs/CI_RELEASE.md)). Users can enter their own
 fanart.tv personal API key in the app (the gear menu), which is sent as

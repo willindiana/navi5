@@ -30,7 +30,7 @@ bool valid_mbid(const std::string &id);
 std::string asset_url(std::string url);
 
 /* Found and None are final answers and may be cached; Retry (transport error,
- * timeout, 401/403, 429, 5xx) means "try again after a back-off". */
+ * timeout, unreadable reply, 401/403, 429, 5xx) means "try again after a back-off". */
 enum class Outcome { Found, None, Retry };
 struct Lookup {
     Outcome outcome = Outcome::None;

@@ -387,7 +387,7 @@ void fanart_metadata()
     auto malformed = [&](const std::string &, const std::string &, const std::vector<std::string> &, const std::string &) {
         return response(200, "not JSON");
     };
-    assert(fanart::artist_background(mbid, "fixture-key", "", malformed).outcome == fanart::Outcome::None);
+    assert(fanart::artist_background(mbid, "fixture-key", "", malformed).outcome == fanart::Outcome::Retry);
     // A personal key rides along as client-key (fanart.tv terms); a malformed one is never sent.
     auto with_client = [&](const std::string &method, const std::string &url,
                            const std::vector<std::string> &headers, const std::string &body) {
