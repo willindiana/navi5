@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <time.h>
 #include <unordered_map>
 #include <vector>

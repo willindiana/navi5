@@ -831,8 +831,9 @@ void art_store_expiry()
     assert(Store(file.path).account(scope).count("a"));
     // Bounded: the oldest go first, after entries from the future.
     Store full(file.path);
-    assert(full.put(scope, "future", entry("a", true, now + 5000)));
-    for (size_t i = 0; i < Store::capacity; ++i) assert(full.put(scope, "x" + std::to_string(i), entry("a", true, now + 1 + int64_t(i))));
+    const auto later = int64_t(std::time(nullptr)); // "a" was just stored with the real time, not `now`.
+    assert(full.put(scope, "future", entry("a", true, later + 5000)));
+    for (size_t i = 0; i < Store::capacity; ++i) assert(full.put(scope, "x" + std::to_string(i), entry("a", true, later + 1 + int64_t(i))));
     assert(full.save());
     const auto kept = Store(file.path).account(scope);
     assert(kept.size() == Store::capacity && !kept.count("future") && !kept.count("a") && kept.count("x0"));
