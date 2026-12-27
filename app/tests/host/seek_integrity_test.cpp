@@ -1,6 +1,10 @@
 /* Navi5 — range integrity and sample-aligned seek regression checks.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+// Included for its internals; GCC warns about its unnamed namespace in an included file.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic ignored "-Wsubobject-linkage"
+#endif
 #include "../../src/app/audio_player.cpp"
 #include <cassert>
 #include <chrono>
