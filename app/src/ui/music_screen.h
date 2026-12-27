@@ -3,6 +3,7 @@
  */
 #pragma once
 #include "ui/music_state.h"
+#include "ui/player_background.h"
 #include "ui/screen.h"
 
 namespace ui {
@@ -14,6 +15,8 @@ struct PlaybackPresentation {
     bool seekable = false, seeking = false, seek_failed = false, preview = false;
     double target = 0;
     bool shuffle_enabled = false, shuffle_pending = false, shuffle_error = false;
+    std::string song_id = {}; // With track: which playback this is (PlayerBackground).
+    uint64_t track = 0;
 };
 enum class MusicIcon { Previous, Play, Pause, Next, Shuffle, Stop, Queue };
 // GPU geometry, centered at (x, y); caller owns focus and localized action hints.
@@ -24,7 +27,10 @@ void draw_mini_player_progress(double position, double duration);
 // Header gear (opens the menu with Log out), centered at (cx, cy).
 void draw_gear_icon(float cx, float cy, uint32_t color);
 void draw_music_player(const PlaybackPresentation &playback, int focus, float controls_alpha,
-                       float dt, Drop &transport_drop);
+                       float dt, Drop &transport_drop, PlayerBackground &background, double now);
+// Every frame, player open or not: fetches the playing song's widescreen image and
+// those wanted soon (soonest first) as the player will ask for them. No I/O here.
+void prefetch_backdrops(const std::string &current, const std::vector<std::string> &ahead);
 class MusicScreen final : public Screen {
 public:
     void activate() override { state_.activate(); }

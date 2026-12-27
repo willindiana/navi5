@@ -8,6 +8,7 @@
 #include "ui/login_view.h"
 #include "ui/options_menu.h"
 #include "ui/pad_route.h"
+#include "ui/player_background.h"
 #include "ui/player_state.h"
 #include "ui/queue_view.h"
 #include "ui/toast.h"
@@ -56,8 +57,93 @@ static FakeQueue queue_of(size_t n, size_t position = 0)
     return q;
 }
 
+// The fullscreen player's picture, on a made-up clock: one decision per song.
+static void player_background()
+{
+    using ui::PlayerBackground;
+    struct Player {
+        PlayerBackground bg;
+        std::string id = "a1", backdrop = "wide-a", portrait = "face-a";
+        uint64_t track = 0;
+        double position = 0, now = 100;
+        // One frame. A picture is offered only when it can be drawn, as the player does.
+        void frame(bool wide, bool face = false) {
+            bg.song(id, track, position, now, backdrop, portrait);
+            if (wide) bg.offer(bg.wide, backdrop, now);
+            if (face) bg.offer(bg.portrait, portrait, now);
+        }
+        void run(double seconds, bool wide, bool face = false) {
+            for (int i = 0; i < seconds * 10 - .5; ++i) { now += .1; position += .1; frame(wide, face); }
+        }
+        float wide() const { return bg.wide.opacity(now); }
+        float face() const { return bg.portrait.opacity(now); }
+        void next(const char *song) { id = song; ++track; position = 0; }
+    };
+    {   // Ready at once: there on the first frame, no fade.
+        Player p; p.frame(true); assert(p.wide() == 1);
+    }
+    {   // Ready after 2 s: fades in over .6 s, never backwards, and stays.
+        Player p; p.frame(false); p.run(2, false); assert(p.wide() == 0);
+        p.frame(true); assert(p.wide() == 0);
+        float last = 0;
+        for (int i = 0; i < 6; ++i) { p.run(.1, true); assert(p.wide() > last); last = p.wide(); }
+        assert(last > .999f);
+        p.run(60, false); assert(p.wide() == 1);
+        p.backdrop = ""; p.run(1, false); assert(p.wide() == 1); // The worker looking again changes nothing.
+    }
+    {   // Ready after 5 s: not in this song; the artist's next one starts with it.
+        Player p; p.frame(false); p.run(5, false); p.run(60, true); assert(p.wide() == 0);
+        p.next("a2"); p.frame(true); assert(p.wide() == 1);
+    }
+    {   // Same backdrop in the next song: no flash, no second fade, not even halfway through one.
+        Player p; p.frame(true); p.run(10, true);
+        p.next("a2"); p.frame(true); assert(p.wide() == 1);
+        Player q; q.frame(false); q.run(1, false); q.run(.4, true);
+        const float half = q.wide(); assert(half > 0 && half < 1);
+        q.next("a2"); q.frame(true); assert(q.wide() == half);
+        q.run(1, true); assert(q.wide() == 1);
+    }
+    {   // Another artist: the old picture goes at once, and the new song has its own window.
+        Player p; p.frame(true); p.run(10, true);
+        p.next("b1"); p.backdrop = ""; p.portrait = ""; p.frame(false); assert(p.wide() == 0);
+        p.backdrop = "wide-b"; p.run(2.5, false); p.run(1, true); assert(p.wide() == 1);
+    }
+    {   // Same artist, still loading at the song change: three seconds more.
+        Player p; p.frame(false); p.run(10, false);
+        p.next("a2"); p.frame(false); p.run(2.5, false); assert(p.wide() == 0);
+        p.run(1, true); assert(p.wide() == 1);
+    }
+    {   // Portrait instead of a failed backdrop: the same rule, early and late.
+        Player p; p.frame(false, true); assert(p.face() == 1 && p.wide() == 0);
+        Player q; q.frame(false); q.run(1, false); q.frame(false, true); assert(q.face() == 0);
+        q.run(1, false, true); assert(q.face() == 1);
+        Player late; late.frame(false); late.run(5, false); late.run(5, false, true); assert(late.face() == 0);
+        late.next("a2"); late.frame(false, true); assert(late.face() == 1);
+    }
+    {   // A portrait shown first may still give way inside the window, never after it.
+        Player p; p.frame(false, true); p.run(1, false, true); p.run(1, true, true);
+        assert(p.wide() == 1 && p.face() == 1);
+        Player q; q.frame(false, true); q.run(5, false, true); q.run(5, true, true);
+        assert(q.wide() == 0 && q.face() == 1);
+    }
+    {   // Pause, seeks, and a Next that goes nowhere keep the decision; a restart or repeat is a new one.
+        Player p; p.frame(false); p.run(30, false);
+        const double paused = p.position; p.run(5, true); p.position = paused; p.frame(true); assert(p.wide() == 0);
+        p.position = 90; p.frame(true); p.position = 5; p.frame(true); assert(p.wide() == 0);
+        p.position = 0; p.frame(true); assert(p.wide() == 1);
+        Player again; again.frame(false); again.run(30, false); ++again.track; again.frame(true); assert(again.wide() == 1);
+        Player shown; shown.frame(true); shown.run(30, true); shown.position = 0; shown.frame(true); assert(shown.wide() == 1);
+    }
+    {   // Opened in the middle of a song: there at once when ready, else within 3 s or not at all.
+        Player p; p.position = 90; p.frame(true); assert(p.wide() == 1);
+        Player q; q.position = 90; q.frame(false); q.run(4, false); q.run(5, true); assert(q.wide() == 0);
+        q.bg.close(); q.now += 20; q.position += 20; q.frame(true); assert(q.wide() == 1);
+    }
+}
+
 int main()
 {
+    player_background();
     // --- Button routing (ui/pad_route.h), the table main.cpp acts on. ---
     const ui_pad_context browse{0, 0, 0, 0, 1}, search{0, 0, 0, 1, 1}, player{1, 0, 0, 0, 1},
         queue{1, 1, 0, 0, 1}, menu{0, 0, 1, 0, 1}, idle{0, 0, 0, 0, 0};

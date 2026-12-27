@@ -25,6 +25,7 @@ mkdir -p "$root/build/host-tests"
     -I "$root/app/src" -I "$root/app/engine/include" -I "$root/app/engine/media/include" \
     "$root/app/src/gfx/art.cpp" "$root/app/tests/host/music_art_test.cpp" -o "$root/build/host-tests/music-art-test"
 "$root/build/host-tests/music-art-test"
+grep -Fq 'if (connected) ui::prefetch_backdrops(backdrop, playback.backdrops_ahead);' "$root/app/src/main.cpp"
 # Compact browse footer uses existing native pad geometry, never a literal button name.
 grep -Fq 'ui::draw_pad_hints(1750, 1018, {{ui::PadButton::Touchpad, T("Fullskjermspiller")}}, 2, 26);' "$root/app/src/main.cpp"
 ! grep -Fq 'Triangle: åpne spiller' "$root/app/src/main.cpp"

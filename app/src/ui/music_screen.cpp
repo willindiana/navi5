@@ -727,30 +727,66 @@ void draw_mini_player_progress(double position, double duration)
         if (fraction > 0) gfx::fill({250, 1038, 1500 * fraction, 3}, kText, 1.5f);
     }
 }
-void draw_music_player(const PlaybackPresentation &p, int focus, float controls_alpha,
-                       float dt, Drop &transport_drop)
+namespace {
+constexpr int kBackdropW = 1920, kBackdropH = 1080;   // one size, so a prefetched image is the one drawn
+constexpr uint32_t kPlayerGround = 0xff15131b;
+struct Photo { const gfx::Texture *texture; float opacity; };
+// Near-wide art stays sharp; square/portrait art becomes atmosphere, not a centered head crop.
+bool sharp(const Photo &photo)
 {
-    gfx::fill({0, 0, gfx::W, gfx::H}, 0xff15131b);
-    // fanart.tv never blanks the screen: while its image loads the blurred cover below
-    // shows (no second fetch), and a failed image falls back to the server's portrait.
-    const gfx::Texture *photo = art::get(p.backdrop, 1920, 1080);
-    if (!photo && (p.backdrop.empty() || art::failed(p.backdrop)))
-        photo = art::get(p.portrait, 1920, 1080);
-    if (photo) {
-        gfx::image({0, 0, gfx::W, gfx::H}, photo, 1.f, 0, true);
-        const int width = gfx::texture_width(photo), height = gfx::texture_height(photo);
-        // Near-wide art stays sharp; square/portrait art becomes atmosphere, not a centered head crop.
-        if (width > 0 && height > 0 && static_cast<float>(width) >= static_cast<float>(height) * 1.7f) {
-            gfx::fill({0, 0, gfx::W, gfx::H}, 0x9515131b);
-        } else {
-            gfx::backdrop_blur({0, 0, gfx::W, gfx::H}, 0, 48);
-            gfx::fill({0, 0, gfx::W, gfx::H}, 0xda15131b);
-        }
-    } else if (!p.artwork.empty()) {
-        art::draw({0, 0, gfx::W, gfx::H}, p.artwork, "", 720, 720, 0);
-        gfx::backdrop_blur({0, 0, gfx::W, gfx::H}, 0, 48);
-        gfx::fill({0, 0, gfx::W, gfx::H}, 0xda15131b);
+    const int width = gfx::texture_width(photo.texture), height = gfx::texture_height(photo.texture);
+    return width > 0 && height > 0 && static_cast<float>(width) >= static_cast<float>(height) * 1.7f;
+}
+void draw_player_background(const PlaybackPresentation &p, PlayerBackground &background, double now)
+{
+    const gfx::Rect screen{0, 0, gfx::W, gfx::H};
+    gfx::fill(screen, kPlayerGround);
+    background.song(p.song_id, p.track, p.position, now, p.backdrop, p.portrait);
+    // fanart.tv never blanks the screen: until its image shows the blurred cover does, and the
+    // server's portrait only stands in when there is no such image. Both are asked for even
+    // when it is too late for this song: the next one by the artist then starts with them.
+    const std::string wide_url = background.wide.shown() ? background.wide.url : p.backdrop;
+    const gfx::Texture *wide = art::get(wide_url, kBackdropW, kBackdropH);
+    if (wide) background.offer(background.wide, wide_url, now);
+    const gfx::Texture *portrait = nullptr;
+    if (background.portrait.shown() || (!wide && (wide_url.empty() || art::failed(wide_url)))) {
+        const std::string url = background.portrait.shown() ? background.portrait.url : p.portrait;
+        portrait = art::get(url, kBackdropW, kBackdropH);
+        if (portrait) background.offer(background.portrait, url, now);
     }
+    std::vector<Photo> soft, clear;   // bottom to top
+    for (const Photo &photo : {Photo{portrait, background.portrait.opacity(now)}, Photo{wide, background.wide.opacity(now)}})
+        if (photo.texture && photo.opacity > 0) (sharp(photo) ? clear : soft).push_back(photo);
+    const auto opaque = [](const Photo &photo) { return photo.opacity >= 1; };
+    if (std::none_of(clear.begin(), clear.end(), opaque)) {
+        // The blur takes what is drawn so far, so everything sharp comes after it.
+        const bool cover = !p.artwork.empty() && std::none_of(soft.begin(), soft.end(), opaque);
+        if (cover) art::draw(screen, p.artwork, "", 720, 720, 0);
+        for (const Photo &photo : soft) gfx::image(screen, photo.texture, photo.opacity, 0, true);
+        if (cover || !soft.empty()) {
+            gfx::backdrop_blur(screen, 0, 48);
+            gfx::fill(screen, 0xda15131b);
+        }
+    }
+    // The picture under its 0x95 veil, faded as one: veil and picture each at the opacity
+    // that together give a straight cross-fade (no dip or flash halfway).
+    constexpr float veil = 0x95 / 255.f;
+    for (const Photo &photo : clear) {
+        const float picture = photo.opacity * (1 - veil);
+        gfx::fill(screen, alpha(kPlayerGround, 1 - (1 - photo.opacity) / (1 - picture)));
+        gfx::image(screen, photo.texture, picture, 0, true);
+    }
+}
+}
+void prefetch_backdrops(const std::string &current, const std::vector<std::string> &ahead)
+{
+    art::prefetch(current, kBackdropW, kBackdropH);
+    for (const std::string &url : ahead) art::prefetch(url, kBackdropW, kBackdropH);
+}
+void draw_music_player(const PlaybackPresentation &p, int focus, float controls_alpha,
+                       float dt, Drop &transport_drop, PlayerBackground &background, double now)
+{
+    draw_player_background(p, background, now);
     gfx::fill_vgradient({0, 320, gfx::W, 760}, 0x0015131b, 0xff15131b);
     const float a = p.preview ? 1.f : (std::isfinite(controls_alpha) ? std::clamp(controls_alpha, 0.f, 1.f) : 1.f);
     const float slide = 104.f * (1.f - a);
