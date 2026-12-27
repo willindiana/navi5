@@ -36,6 +36,8 @@
 #include <unistd.h>
 
 #define SLOTS 128   /* < 256: a handle keeps the slot in its low byte */
+#define WORKERS 4
+#define AHEAD_WORKERS 2   /* of them, for pictures fetched ahead */
 #define MAX_FETCH (16 * 1024 * 1024)
 /* Jelly5: the largest image decoded, in pixels (160 MB as RGBA). A small file
  * can declare a huge image, and the decoders allocate it whole before it is
@@ -315,12 +317,12 @@ int ui_image_decode(const uint8_t *d, size_t n, int max_w, int max_h, ui_image *
 
 /* ---- Jelly5: the disk cache ----------------------------------------------------
  *
- * Jellyfin's image URLs carry the image's tag, which changes when the image
- * does: such a response never goes stale, so it is kept on disk and the next
- * launch draws from there instead of the network. Only tagged image URLs are
- * kept (never trickplay sheets or anything carrying a token). The cache lives
- * in the app's own data (/download0, 256 MB quota) and keeps under CACHE_CAP,
- * dropping the oldest files first. */
+ * fanart.tv's widescreen images (0.5-1 MB each) have a path of their own that
+ * never changes: such a response never goes stale, so it is kept on disk and the
+ * next song or launch draws from there instead of the network. What may be kept
+ * is ui_image_cacheable's rule (never a URL carrying a credential). The cache
+ * lives in the app's own data (/download0, 256 MB quota) and keeps under
+ * CACHE_CAP, some 100-190 such images, dropping the least recently used first. */
 
 #define CACHE_DIR "/download0/navi5/img"
 #define CACHE_CAP (96ull * 1024 * 1024)
@@ -328,15 +330,6 @@ int ui_image_decode(const uint8_t *d, size_t n, int max_w, int max_h, ui_image *
 static pthread_mutex_t s_cache_lock = PTHREAD_MUTEX_INITIALIZER;
 static int s_cache_ready;
 static unsigned long long s_cache_bytes;
-
-static int cacheable(const char *url)
-{
-    /* Jelly5: TMDB's pictures through Seerr's cache too (their paths never change). */
-    if (strstr(url, "/imageproxy/tmdb/"))
-        return 1;
-    return strstr(url, "/Images/") && strstr(url, "tag=") && !strstr(url, "ApiKey") &&
-           !strstr(url, "api_key") && !strstr(url, "/Trickplay/");
-}
 
 static void cache_path(const char *url, char *out, size_t cap)
 {
@@ -446,7 +439,9 @@ static void cache_write(const char *url, const uint8_t *data, size_t len)
     FILE *f = fopen(tmp, "wb");
     if (!f)
         return;
-    const int ok = fwrite(data, 1, len, f) == len;
+    /* On the disk before it gets its name: after a console crash a cut-off JPEG
+     * would still decode, grey from there down, on every later draw. */
+    const int ok = fwrite(data, 1, len, f) == len && fflush(f) == 0 && fsync(fileno(f)) == 0;
     if (fclose(f) != 0 || !ok || rename(tmp, path) != 0) {
         unlink(tmp);
         return;
@@ -461,7 +456,7 @@ static void cache_write(const char *url, const uint8_t *data, size_t len)
 /* A cached file that did not decode is dropped (the next request fetches it). */
 static void cache_forget(const char *url)
 {
-    if (!cacheable(url))
+    if (!ui_image_cacheable(url))
         return;
     char path[160];
     cache_path(url, path, sizeof path);
@@ -504,7 +499,7 @@ void ui_image_fetch_stats(int *disk, int *net, double *net_ms)
 static uint8_t *fetch(const char *url, size_t *len)
 {
     *len = 0;
-    const int keep = cacheable(url);
+    const int keep = ui_image_cacheable(url);
     if (keep) {
         cache_init();
         uint8_t *hit = cache_read(url, len);
@@ -566,12 +561,20 @@ static void *worker(void *arg)
         while (!next) {
             /* Jelly5: newest first - the art for what is focused now beats the
              * art the viewer has already scrolled past. */
-            /* What is on screen before what is fetched ahead of the scroll. */
+            /* What is on screen before what is fetched ahead, which goes in the order
+             * asked for (soonest first) and never takes more than AHEAD_WORKERS: on a
+             * slow line big pictures would hold every worker while a cover waits. */
+            int ahead = 0;
             for (int i = 0; i < SLOTS; i++)
-                if (s_slots[i].state == PENDING &&
-                    (!next || s_slots[i].ahead < next->ahead ||
-                     (s_slots[i].ahead == next->ahead && s_slots[i].seq > next->seq)))
-                    next = &s_slots[i];
+                ahead += s_slots[i].state == LOADING && s_slots[i].ahead;
+            for (int i = 0; i < SLOTS; i++) {
+                slot *s = &s_slots[i];
+                if (s->state != PENDING || (s->ahead && ahead >= AHEAD_WORKERS))
+                    continue;
+                if (!next || s->ahead < next->ahead ||
+                    (s->ahead == next->ahead && (s->ahead ? s->seq < next->seq : s->seq > next->seq)))
+                    next = s;
+            }
             if (!next)
                 pthread_cond_wait(&s_cond, &s_lock);
         }
@@ -636,7 +639,7 @@ static int request(const char *url, int max_w, int max_h, int blur, int ahead)
     pthread_mutex_lock(&s_lock);
     /* Jelly5: four fetch/decode workers (the server's first resize of an
      * image takes ~1 s, so one worker made a row of art arrive one by one). */
-    while (s_worker < 4) {
+    while (s_worker < WORKERS) {
         pthread_t t;
         if (pthread_create(&t, NULL, worker, NULL) != 0)
             break;
@@ -655,6 +658,7 @@ static int request(const char *url, int max_w, int max_h, int blur, int ahead)
             if (!ahead && s->ahead) {   /* fetched ahead, now on screen: to the front */
                 s->ahead = 0;
                 s->seq = ++s_seq;
+                pthread_cond_signal(&s_cond);   /* a worker may sleep because AHEAD_WORKERS were busy */
             }
             break;
         }
@@ -665,7 +669,7 @@ static int request(const char *url, int max_w, int max_h, int blur, int ahead)
             oldest = i;
     }
     /* Fetching ahead never fills the slots: room stays for what comes on screen. */
-    if (found < 0 && ahead && waiting_ahead >= 24) {
+    if (found < 0 && ahead && (waiting_ahead >= 24 || free_i < 0)) {
         pthread_mutex_unlock(&s_lock);
         return -1;
     }

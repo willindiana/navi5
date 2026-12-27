@@ -26,13 +26,16 @@ static int pill_selected = -1;
 static bool pill_focused = false;
 struct PaintedFill { gfx::Rect rect; uint32_t color; float radius; };
 static std::vector<PaintedFill> painted_fills;
+struct PaintedImage { float opacity; int blurs_before; };
+static std::vector<PaintedImage> painted_images;
+static std::vector<std::string> prefetched_art;
 // Link real screen/input code without GPU, artwork workers or platform fonts.
 #include "app/i18n.h"
 extern "C" int sceSystemServiceParamGetInt(int, int *) { return -1; }
 namespace gfx {
 void fill(const Rect &r, uint32_t color, float radius) { fills.push_back(r); painted_fills.push_back({r, color, radius}); }
 void fill_vgradient(const Rect &, uint32_t, uint32_t, float) {}
-void image(const Rect &, const Texture *, float, float, bool) {}
+void image(const Rect &, const Texture *, float opacity, float, bool) { painted_images.push_back({opacity, blurred_backdrops}); }
 int texture_width(const Texture *texture) { assert(texture == fake_texture); return loaded_art_width; }
 int texture_height(const Texture *texture) { assert(texture == fake_texture); return loaded_art_height; }
 int backdrop_blur(const Rect &, float, float, float, float) { ++blurred_backdrops; return 0; }
@@ -52,12 +55,18 @@ const gfx::Texture *get(const std::string &url, int, int) {
     requested_art.push_back(url);
     return !url.empty() && url == loaded_art_url ? fake_texture : nullptr;
 }
+void prefetch(const std::string &url, int w, int h) { assert(w == 1920 && h == 1080); prefetched_art.push_back(url); }
 bool failed(const std::string &url) { return !url.empty() && url == failed_art_url; }
 void draw(const gfx::Rect &r, const std::string &url, const std::string &, int, int, float, float, uint32_t) { drawn_art.push_back(url); artwork_rects.push_back(r); }
 bool animating() { return false; }
 }
 namespace ui {
 uint32_t alpha(uint32_t color, float) { return color; }
+// The player just opened: most checks below look at one frame of it.
+static void draw_music_player(const PlaybackPresentation &p, int focus, float controls, float dt, Drop &drop) {
+    PlayerBackground background;
+    draw_music_player(p, focus, controls, dt, drop, background, 0);
+}
 void Drop::to(const gfx::Rect &r, int, float, float) { drops.push_back(r); }
 void Drop::draw(float, float, bool *, float) {}
 void glass_panel(const gfx::Rect &r, float, float, bool, float) { panels.push_back(r); }
@@ -1007,6 +1016,46 @@ int main()
     draw_player_art("backdrop", "portrait", "", 0, 0);
     assert(blurred_backdrops == 1); // Album fallback while the backdrop is pending.
     assert(std::find(requested_art.begin(), requested_art.end(), "portrait") == requested_art.end());
+    {   // Over several frames: the blurred cover, then the sharp image fading in over it, never blurred.
+        ui::PlayerBackground background;
+        const auto frame = [&](double now, const char *ready, const char *failed = "") {
+            loaded_art_url = ready; failed_art_url = failed;
+            requested_art.clear(); painted_images.clear(); drawn_art.clear(); blurred_backdrops = 0;
+            presentation.position = now;
+            ui::draw_music_player(presentation, 1, 1, .05f, transport, background, now);
+        };
+        const auto asked = [&](const char *url) { return std::find(requested_art.begin(), requested_art.end(), url) != requested_art.end(); };
+        presentation = {}; presentation.artwork = "cover"; presentation.backdrop = "backdrop";
+        presentation.portrait = "portrait"; presentation.song_id = "one";
+        loaded_art_width = 1920; loaded_art_height = 1080;
+        frame(0, ""); assert(painted_images.empty() && blurred_backdrops == 1 && drawn_art.front() == "cover");
+        frame(2, "backdrop"); assert(painted_images.empty() && blurred_backdrops == 1);
+        frame(2.3, "backdrop");
+        assert(painted_images.size() == 1 && blurred_backdrops == 1 && painted_images[0].blurs_before == 1);
+        const float half = painted_images[0].opacity;
+        frame(2.7, "backdrop");
+        assert(painted_images.size() == 1 && blurred_backdrops == 0); // Opaque: nothing under it is drawn.
+        const float full = painted_images[0].opacity;
+        assert(std::fabs(full - (1 - 0x95 / 255.f)) < .001f && std::fabs(half - full / 2) < .001f);
+        assert(!asked("portrait"));
+        // Late: still asked for, so the next song has it, but not drawn in this one.
+        presentation.song_id = "two"; presentation.backdrop = "other";
+        frame(10, ""); frame(15, "other");
+        assert(asked("other") && painted_images.empty() && blurred_backdrops == 1);
+        presentation.song_id = "three"; frame(16, "other");
+        assert(painted_images.size() == 1 && painted_images[0].opacity == full && blurred_backdrops == 0);
+        // The backdrop fails: the portrait (here a square one, so blurred) by the same rule.
+        loaded_art_height = 1920; presentation.song_id = "four"; presentation.backdrop = "broken";
+        frame(20, "portrait"); assert(painted_images.empty() && !asked("portrait"));
+        frame(21, "portrait", "broken"); frame(21.3, "portrait", "broken");
+        assert(painted_images.size() == 1 && painted_images[0].blurs_before == 0 && blurred_backdrops == 1);
+        assert(std::fabs(painted_images[0].opacity - .5f) < .001f && drawn_art.front() == "cover");
+        presentation.song_id = "five"; presentation.portrait = "late face"; presentation.backdrop.clear();
+        frame(30, ""); frame(35, "late face"); assert(asked("late face") && painted_images.empty());
+        // The playing song's image and then the coming ones, in that order.
+        ui::prefetch_backdrops("now", {"next", "later"});
+        assert((prefetched_art == std::vector<std::string>{"now", "next", "later"}));
+    }
     loaded_art_url.clear(); failed_art_url.clear(); loaded_art_width = loaded_art_height = 0;
     // Same snapshot field order as main's fullscreen wiring: paused transport,
     // status and occurrence-derived Up Next must reach presentation unchanged.

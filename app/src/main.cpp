@@ -304,6 +304,7 @@ int main()
         }
     };
     ui::PlayerState player_view;
+    ui::PlayerBackground player_background;
     ui::Anim controls_alpha;
     ui::Drop transport_drop;
     ui::Drop login_drop, menu_drop;
@@ -746,6 +747,8 @@ int main()
         const float dt = static_cast<float>(std::min(0.05, now - previous)); previous = now;
         gfx::begin_frame();
         art::tick();
+        if (connected) ui::prefetch_backdrops(backdrop, playback.backdrops_ahead);
+        if (!connected || !player_view.visible) player_background.close();
         if (const gfx::Texture *bg = ui::launch_backdrop()) gfx::image({0, 0, gfx::W, gfx::H}, bg);
         if (connected) {
             if (!player_view.visible) music.draw(now, dt);
@@ -780,8 +783,10 @@ int main()
                     audio.position, audio.duration > 0 ? audio.duration : static_cast<double>(duration), audio.state == app::AudioState::paused,
                     audio.state == app::AudioState::playing, audio.state == app::AudioState::error,
                     can_seek, audio.seeking || audio.buffering, audio.seek_failed || player_view.seek_error,
-                    player_view.preview, player_view.target, shuffle_enabled, shuffle_pending, playback.shuffle_error};
-                ui::draw_music_player(presentation, player_view.focus, controls_alpha.value, dt, transport_drop);
+                    player_view.preview, player_view.target, shuffle_enabled, shuffle_pending, playback.shuffle_error,
+                    song_id, audio.track};
+                ui::draw_music_player(presentation, player_view.focus, controls_alpha.value, dt, transport_drop,
+                                      player_background, now);
                 queue_view.draw(dt);
             } else if (music.active_session()) {
                 ui::glass_panel({140, 950, 1640, 100}, 24);

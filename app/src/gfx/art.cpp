@@ -22,6 +22,7 @@ namespace {
 constexpr int kUploadsPerFrame = 3;
 constexpr double kRetryAfter = 30.0;   /* a failed picture is asked for again (an outage passes) */
 constexpr uint64_t kForgetAfter = 3600; /* frames: an entry without a texture unused this long goes */
+constexpr uint64_t kDropAhead = 300;   /* frames: the same for a prefetched one, whose decoded picture may be 8 MB */
 
 double now_s()
 {
@@ -38,11 +39,13 @@ struct Entry {
     double first_drawn = 0;       /* when it was first asked for to draw (not a prefetch) */
     double prefetched_at = -100;  /* the last prefetch (not repeated while recent) */
     bool ahead = false;           /* its request was a prefetch: promoted when drawn */
+    bool prefetched = false;      /* prefetch() wanted it: dropped soon after it no longer does */
     uint64_t used = 0;
     size_t bytes = 0;
     bool failed = false;
     double failed_at = 0;         /* when it last failed (asked again kRetryAfter later) */
     bool retrying = false;        /* asked again, no answer yet */
+    int failures = 0;             /* in a row: prefetch() waits longer after each */
 };
 
 std::unordered_map<std::string, Entry> s_art;
@@ -140,6 +143,14 @@ void evict(Entry &e)
     e.bytes = 0;
 }
 
+void note_failure(Entry &e, double now)
+{
+    e.failed = true;
+    e.failed_at = now;
+    e.retrying = false;
+    e.failures++;
+}
+
 } // namespace
 
 bool failed(const std::string &url)
@@ -154,9 +165,24 @@ void prefetch(const std::string &url, int max_w, int max_h)
         return;
     Entry &e = s_art[url];
     e.used = s_tick;
-    if (e.tex || e.failed || (e.handle >= 0 && ui_image_alive(e.handle)))
+    e.prefetched = true;
+    if (e.tex)
         return;
     const double now = now_s();
+    if (e.failed && !e.retrying) {
+        /* Nobody may be looking, so not every kRetryAfter for ever: 30 s, 1, 2, 4, 8 minutes. */
+        if (now - e.failed_at < kRetryAfter * (1 << std::min(e.failures - 1, 4)))
+            return;
+        ui_image_release(e.handle);
+    } else if (e.handle >= 0 && ui_image_alive(e.handle)) {
+        int failed = 0;
+        if (!ui_image_get(e.handle, &failed) && failed) {
+            note_failure(e, now);
+            ui_image_release(e.handle);
+            e.handle = -1;
+        }
+        return;   /* on its way, or decoded and waiting to be drawn */
+    }
     if (now - e.prefetched_at < 5.0)
         return;   /* asked lately (and evicted or refused since): not again every frame */
     e.prefetched_at = now;
@@ -164,6 +190,7 @@ void prefetch(const std::string &url, int max_w, int max_h)
     e.max_h = max_h;
     e.handle = ui_image_prefetch(url.c_str(), max_w, max_h);   /* after what is on screen */
     e.ahead = e.handle >= 0;
+    e.retrying = e.failed && e.ahead;
 }
 
 double now() { return now_s(); }
@@ -202,6 +229,7 @@ const gfx::Texture *get(const std::string &url, int max_w, int max_h)
             s_pressure = true;   /* pool full: tick() frees some, then this retries */
         if (e.tex) {
             e.failed = e.retrying = false;
+            e.failures = 0;
             e.bytes = (((size_t)img->w * 4 + 255) & ~(size_t)255) * img->h;   /* as the pool holds it: rows padded to 256 */
             s_bytes += e.bytes;
             /* Ready at once (the disk cache, or fetched ahead): shown as it is, no
@@ -214,9 +242,7 @@ const gfx::Texture *get(const std::string &url, int max_w, int max_h)
             e.handle = -1;
         }
     } else if (!img && failed && ui_image_alive(e.handle)) {
-        e.failed = true;
-        e.failed_at = now_s();
-        e.retrying = false;
+        note_failure(e, now_s());
     }
     if (!e.tex)
         s_animating = true;   /* still waiting: keep frames coming */
@@ -304,9 +330,16 @@ void tick()
             s_hash.erase(p.second);
         }
     }
-    if (s_tick % 600 == 0)   /* failed, prefetched or never finished, and long not drawn: forgotten */
-        for (auto it = s_art.begin(); it != s_art.end();)
-            it = !it->second.tex && it->second.used + kForgetAfter < s_tick ? s_art.erase(it) : std::next(it);
+    if (s_tick % 60 == 0)   /* failed, prefetched or never finished, and long not drawn: forgotten */
+        for (auto it = s_art.begin(); it != s_art.end();) {
+            const Entry &e = it->second;
+            if (e.tex || e.used + (e.prefetched && !e.failed ? kDropAhead : kForgetAfter) >= s_tick) {
+                ++it;
+                continue;
+            }
+            ui_image_release(e.handle);   /* its slot and decoded pixels too: nothing else would free them */
+            it = s_art.erase(it);
+        }
     if (s_bytes <= budget() && !pressure)
         return;
     /* Over budget: drop the least recently drawn textures (not this frame's). Under

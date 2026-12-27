@@ -12,6 +12,8 @@
  */
 #include "ui_canvas.h"
 
+#include <string.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -21,10 +23,11 @@ extern "C" {
  * same handle. Returns a handle >= 0, or -1 for an empty url. */
 int ui_image_request(const char *url, int max_w, int max_h, int blur);
 
-/* Jelly5: the same, fetched ahead of its first draw (the next cards of a row):
- * after everything requested for the screen, at most 24 waiting at a time
- * (-1 when that many already wait: asked again on a later frame). A request
- * for the screen for the same picture moves it to the front. */
+/* Jelly5: the same, fetched ahead of its first draw (the next songs' artwork):
+ * after everything requested for the screen, in the order asked for, on half of
+ * the workers at most, 24 waiting at a time and never in another image's slot
+ * (-1 when there is no room: asked again on a later frame). A request for the
+ * screen for the same picture moves it to the front. */
 int ui_image_prefetch(const char *url, int max_w, int max_h);
 
 /* The image once it has arrived, else NULL. *failed (optional) is set when it
@@ -53,6 +56,21 @@ void ui_image_fetch_stats(int *disk, int *net, double *net_ms);
 
 /* Decodes an in-memory PNG/JPEG/WebP/SVG into a premultiplied image. */
 int ui_image_decode(const uint8_t *data, size_t size, int max_w, int max_h, ui_image *out);
+
+/* Whether a picture may be kept on disk: only URLs that always name the same
+ * picture and carry no credential. fanart.tv's image paths never change; anything
+ * after a '?' is not one of them. Navidrome's cover URLs hold the login: never. */
+static inline int ui_image_cacheable(const char *url)
+{
+    static const char fanart[] = "https://assets.fanart.tv/";
+    if (!strncmp(url, fanart, sizeof fanart - 1))
+        return url[sizeof fanart - 1] && !strchr(url, '?');
+    /* Jelly5: TMDB's pictures through Seerr's cache too (their paths never change). */
+    if (strstr(url, "/imageproxy/tmdb/"))
+        return 1;
+    return strstr(url, "/Images/") && strstr(url, "tag=") && !strstr(url, "ApiKey") &&
+           !strstr(url, "api_key") && !strstr(url, "/Trickplay/");
+}
 
 /* Drops every image (between playbacks). */
 void ui_image_clear(void);
