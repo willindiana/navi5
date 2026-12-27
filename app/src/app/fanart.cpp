@@ -30,20 +30,6 @@ bool valid_key(const std::string &key)
     return true;
 }
 
-bool valid_mbid(const std::string &id)
-{
-    if (id.size() != 36) return false;
-    for (size_t i = 0; i < id.size(); ++i) {
-        const unsigned char c = id[i];
-        if (i == 8 || i == 13 || i == 18 || i == 23) {
-            if (c != '-') return false;
-        } else if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) {
-            return false;
-        }
-    }
-    return true;
-}
-
 int field(const cJSON *object, const char *name)
 {
     const cJSON *value = cJSON_GetObjectItemCaseSensitive(object, name);
@@ -61,6 +47,22 @@ int field(const cJSON *object, const char *name)
         static_cast<int>(number) : 0;
 }
 
+} // namespace
+
+bool valid_mbid(const std::string &id)
+{
+    if (id.size() != 36) return false;
+    for (size_t i = 0; i < id.size(); ++i) {
+        const unsigned char c = id[i];
+        if (i == 8 || i == 13 || i == 18 || i == 23) {
+            if (c != '-') return false;
+        } else if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) {
+            return false;
+        }
+    }
+    return true;
+}
+
 std::string asset_url(std::string url)
 {
     const std::string http = "http://assets.fanart.tv/";
@@ -71,8 +73,6 @@ std::string asset_url(std::string url)
         if (c <= 32 || c == 127 || c == '#' || c == '\\') return {};
     return url;
 }
-
-} // namespace
 
 const char *project_key() { return NAVI5_FANART_PROJECT_KEY; }
 bool available() { return valid_key(project_key()); }
@@ -92,7 +92,7 @@ Lookup artist_background(const std::string &music_brainz_id, const std::string &
     if (response.failure == subsonic::LoginFailure::None && response.error.empty() && response.status == 404)
         return {};
     if (!response.ok() || response.failure != subsonic::LoginFailure::None || !response.error.empty())
-        return {Outcome::Retry, {}};
+        return {Outcome::Retry, {}, response.status == 401 || response.status == 403 || response.status == 429};
     std::unique_ptr<cJSON, decltype(&cJSON_Delete)> root(cJSON_ParseWithLength(response.body.data(), response.body.size()), &cJSON_Delete);
     const cJSON *images = cJSON_GetObjectItemCaseSensitive(root.get(), "artistbackground");
     if (!cJSON_IsArray(images)) return {};
@@ -112,7 +112,7 @@ Lookup artist_background(const std::string &music_brainz_id, const std::string &
         }
     }
     if (best_url.empty()) return {};
-    return {Outcome::Found, std::move(best_url)};
+    return {Outcome::Found, std::move(best_url), false};
 }
 
 } // namespace app::fanart
