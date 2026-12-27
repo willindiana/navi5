@@ -20,8 +20,10 @@ namespace art {
 /* The texture for url once it is ready (requesting it as needed), else null.
  * max_w/max_h bound the decoded size. */
 const gfx::Texture *get(const std::string &url, int max_w, int max_h);
-/* Starts fetching url ahead of its first draw (a tab not opened yet): get() at
- * the same size then finds it ready. No texture is made until it is drawn. */
+/* Fetches url ahead of its first draw (the next songs' artwork): get() at the same
+ * size then finds it ready. Call it every frame while the picture is wanted: a few
+ * seconds after the last call an undrawn one is dropped. No texture is made until it
+ * is drawn; one that failed is asked for again at growing intervals. */
 void prefetch(const std::string &url, int max_w, int max_h);
 /* Monotonic seconds (the clock the cache uses). */
 double now();
