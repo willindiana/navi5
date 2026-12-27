@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "audio_player.h"
+#include "audio_formats.h"
 #include "../../engine/media/include/evo_thread.h"
 #include <algorithm>
 #include <array>
@@ -463,8 +464,11 @@ struct PcmProducer {
             d.format->io_open = refuse_open;
             d.format->probesize = 256 * 1024;
             d.format->max_analyze_duration = 3 * AV_TIME_BASE;
+            d.format->max_streams = 32;
+            av_max_alloc(max_allocation);
             AVDictionary *options = nullptr;
-            av_dict_set(&options, "format_whitelist", "mp3,flac,aac,ogg,mov", 0);
+            av_dict_set(&options, "format_whitelist", audio_containers, 0);
+            av_dict_set(&options, "codec_whitelist", probe_decoders, 0);
             av_dict_set(&options, "protocol_whitelist", "", 0);
             int rc = avformat_open_input(&d.format, nullptr, nullptr, &options);
             av_dict_free(&options);
@@ -474,8 +478,10 @@ struct PcmProducer {
             code = AudioError::decode;
             const auto *track = d.format->streams[index];
             const auto *par = track->codecpar;
-            require(par->codec_id == AV_CODEC_ID_MP3 || par->codec_id == AV_CODEC_ID_FLAC ||
-                    par->codec_id == AV_CODEC_ID_AAC || par->codec_id == AV_CODEC_ID_OPUS, "Unsupported audio codec");
+            require(supported_codec(par->codec_id), "Unsupported audio codec");
+            // Cover pictures and video tracks: never decoded, so never queued either.
+            for (unsigned i = 0; i < d.format->nb_streams; ++i)
+                if (static_cast<int>(i) != index) d.format->streams[i]->discard = AVDISCARD_ALL;
             const AVCodec *decoder = avcodec_find_decoder(par->codec_id);
             require(decoder != nullptr, "Audio decoder unavailable");
             d.codec = avcodec_alloc_context3(decoder);

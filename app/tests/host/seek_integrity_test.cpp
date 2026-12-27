@@ -61,7 +61,10 @@ int main(int argc, char **argv) {
         assert(p.start(base + file)); finish();
         auto reference = sink.samples;
         const int64_t frames = std::llround(p.status().position * 48000);
-        for (int64_t target : {int64_t(96000), frames - 8}) {
+        // FFmpeg 7 and older decode some AAC padding past the reported duration; a
+        // seek beyond that duration is refused.
+        const int64_t end = std::min<int64_t>(frames, std::llround(p.status().duration * 48000));
+        for (int64_t target : {int64_t(96000), end - 8}) {
             assert(p.start(base + file));
             until([&] { return p.status().state == app::AudioState::playing; });
             p.pause(); std::this_thread::sleep_for(10ms);

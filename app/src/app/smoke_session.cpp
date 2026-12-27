@@ -5,6 +5,7 @@
 #include "subsonic/api_key.h"
 #include "app/play_reporter.h"
 #include "app/play_tracker.h"
+#include "app/stream_source.h"
 #include "app/spawn.h"
 #include <algorithm>
 #include <chrono>
@@ -653,7 +654,7 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
         bool published_pending = false;
         auto successor_url = [&] {
             auto index = queue.successor_index();
-            return index ? client->stream_url(queue.tracks()[*index].id) : std::string{};
+            return index ? song_stream_url(*client, queue.tracks()[*index].id) : std::string{};
         };
         std::string title;
         AudioStatus start_error;
@@ -695,7 +696,7 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
                 std::lock_guard<std::mutex> gate(box->epoch->mutex);
                 if (box->epoch->value == active) {
                     box->epoch->cancel = player.cancel_flag();
-                    advancing = song && player.start(client->stream_url(song->id), successor_url());
+                    advancing = song && player.start(song_stream_url(*client, song->id), successor_url());
                 }
             }
             // A control may arrive while start joins the old decoder. Never retain
@@ -993,7 +994,7 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
                     apply_edits(candidate);
                     const bool same = candidate.successor_uid() == queue.successor_uid();
                     auto index = candidate.successor_index();
-                    auto url = index ? client->stream_url(candidate.tracks()[*index].id) : std::string{};
+                    auto url = index ? song_stream_url(*client, candidate.tracks()[*index].id) : std::string{};
                     std::lock_guard<std::mutex> lock(box->mutex);
                     if (!box->quit && active == box->generation && playback == box->playback_revision &&
                         box->commands.empty() && occurrence == status.track) {
@@ -1010,7 +1011,7 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
                     auto candidate = queue;
                     candidate.set_live_shuffle(*shuffle_request, shuffle_rng);
                     auto index = candidate.successor_index();
-                    auto url = index ? client->stream_url(candidate.tracks()[*index].id) : std::string{};
+                    auto url = index ? song_stream_url(*client, candidate.tracks()[*index].id) : std::string{};
                     std::lock_guard<std::mutex> lock(box->mutex);
                     if (!box->quit && active == box->generation && playback == box->playback_revision &&
                         box->commands.empty() && occurrence == status.track &&
@@ -1023,7 +1024,7 @@ bool start_worker(const std::shared_ptr<Mailbox> &box, subsonic::HttpGet http,
                     auto future = queue;
                     for (uint64_t n = occurrence; n < status.next_track; ++n) future.on_track_end();
                     auto index = future.successor_index();
-                    player.queue_next(index ? client->stream_url(future.tracks()[*index].id) : std::string{}, status.next_track);
+                    player.queue_next(index ? song_stream_url(*client, future.tracks()[*index].id) : std::string{}, status.next_track);
                 }
                 if (status.state == AudioState::ended || status.state == AudioState::error) advancing = false;
             }

@@ -4,8 +4,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 #   bash scripts/ci-host-tests.sh
-# Needs clang, pkg-config, python3, openssl and dev packages for libcurl and
-# FFmpeg (libavformat, libavcodec, libswresample, libavutil).
+# Needs clang, pkg-config, python3, openssl, the ffmpeg program (it makes the test
+# audio) and dev packages for libcurl and FFmpeg (libavformat, libavcodec,
+# libswresample, libavutil).
 set -euo pipefail
 export LC_ALL=C PYTHONDONTWRITEBYTECODE=1
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -45,6 +46,13 @@ step controls_ui       bash app/tests/host/music.sh
 step controller_map    bash app/tests/host/input.sh
 step pairing_view      bash app/tests/host/pairing_view.sh
 step release_package   python3 -B scripts/test-package-release.py
+# Real decoders on generated audio.
+step audio_decode      bash app/tests/host/audio.sh
+step audio_formats     bash app/tests/host/audio_formats.sh
+step gapless           bash app/tests/host/gapless.sh
+step seek              bash app/tests/host/seek.sh
+step seek_integrity    bash app/tests/host/seek_integrity.sh
+step playback_audio    bash app/tests/host/playback_audio.sh
 step tag_source        python3 -B scripts/test-verify-tag-source.py
 if (( ${#failed[@]} )); then
     echo "FAILED: ${failed[*]}" >&2

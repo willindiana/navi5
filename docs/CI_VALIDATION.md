@@ -17,8 +17,8 @@ The RELEASE build workflow is separate: [CI_RELEASE.md](CI_RELEASE.md).
 ## Host checks (`scripts/ci-host-tests.sh`)
 
 Offline, ASan/UBSan where the suite supports it. Same script locally:
-`bash scripts/ci-host-tests.sh` (clang, pkg-config, python3, openssl, libcurl and
-FFmpeg dev packages).
+`bash scripts/ci-host-tests.sh` (clang, pkg-config, python3, openssl, the `ffmpeg`
+program, libcurl and FFmpeg dev packages).
 
 | Step | Guards |
 |---|---|
@@ -28,9 +28,16 @@ FFmpeg dev packages).
 | `pairing`, `pairing_listener` | Phone form, CSRF/consent, the saved-secret wording shown to users |
 | `smoke_worker` | Worker swaps a password for an issued key only where possible; a supplied key is never re-issued |
 | `play_report` | When a listen counts as a play, one submission per play, no repeat after a timeout, nothing sent under another account |
+| `audio_decode`, `gapless`, `seek`, `seek_integrity`, `playback_audio` | The real player and decoders on generated audio: decoding, errors, joins, exact seeks, the worker's advance |
+| `audio_formats` | Every accepted container and codec: content, length, exact seek and join, 24-bit, cover art, refused formats, truncated and damaged files |
 | `transport_tls` | Certificate/hostname verification, redirect refusal |
 | `package_identity`, `deploy_guards`, `stage_dev_login` | DEV `NAVD00001` and PROD `NAVI00001` never mix ID, category, marker or folder; deploy and staging target DEV |
 | `workflow_policy` | No PR/tag triggers, pinned actions, no persisted credentials or secrets, hosts in sync |
+
+The audio suites make their files with the `ffmpeg` program of the CI image (Ubuntu
+24.04's 6.1, with libmp3lame and libopus) and decode with the same version's
+libraries. The console build links 7.1.1, so they guard behavior, not that exact
+decoder build. Without `ffmpeg` or an encoder they fail; they never skip.
 
 ## Live Navidrome check (`app/tests/host/navidrome_live.py`)
 

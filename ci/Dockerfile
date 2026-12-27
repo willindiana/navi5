@@ -12,7 +12,7 @@ RUN echo force-unsafe-io > /etc/dpkg/dpkg.cfg.d/90-ci-unsafe-io \
       build-essential clang clang-18 lld-18 llvm-18 libclang-rt-18-dev \
       pkg-config python3 python3-venv openssl ca-certificates curl git \
       xz-utils unzip zip nasm meson ninja-build cmake \
-      libcurl4-openssl-dev libavformat-dev libavcodec-dev libswresample-dev libavutil-dev \
+      ffmpeg libcurl4-openssl-dev libavformat-dev libavcodec-dev libswresample-dev libavutil-dev \
  && rm -f /etc/dpkg/dpkg.cfg.d/90-ci-unsafe-io \
  && rm -rf /var/lib/apt/lists/*
 

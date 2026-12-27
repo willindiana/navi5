@@ -17,9 +17,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
-        track = parse_qs(url.query).get('id', [''])[0]
+        query = parse_qs(url.query)
+        track = query.get('id', [''])[0]
         with lock:
-            requests.append((url.path, track))
+            requests.append((url.path, track, query.get('format', [''])[0]))
         status, body = 404, b''
         if url.path == '/rest/stream':
             if track in ('A', 'B'):
@@ -47,7 +48,7 @@ try:
                         f'http://127.0.0.1:{server.server_port}', second],
                        check=True, timeout=25)
         with lock:
-            assert sorted(requests) == sorted([('/rest/stream', 'A'), ('/rest/stream', second)]), requests
+            assert sorted(requests) == sorted([('/rest/stream', 'A', 'raw'), ('/rest/stream', second, 'raw')]), requests
         print(f'PASS: {second}: exactly one HTTP request per track; no retry/skip', flush=True)
 finally:
     server.shutdown()

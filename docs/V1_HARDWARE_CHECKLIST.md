@@ -190,6 +190,24 @@ disposable account.
 - [ ] A fresh password sign-in creates a `Navi5 (PS5)` player with scrobbling on;
   plays reach a linked ListenBrainz or Last.fm account.
 
+## 9b. File formats
+
+Host tests cover the decoders on a computer; this is about the console build. For
+each: it plays at the right speed and pitch, shows the right length, a seek to the
+middle lands there, and the next song follows without a click.
+
+- [ ] R ALAC (`.m4a`), 16-bit and 24-bit.
+- [ ] R Ogg Vorbis (`.ogg`).
+- [ ] WAV, 16-bit, 24-bit and 32-bit float.
+- [ ] AIFF, 16-bit and 24-bit.
+- [ ] WavPack (`.wv`).
+- [ ] WMA (version 1 or 2).
+- [ ] MKA and WebM audio.
+- [ ] A 24-bit/96 kHz or higher WAV or AIFF over Wi-Fi plays without dropouts.
+- [ ] Files with a large embedded cover start as fast as before.
+- [ ] With a bitrate limit set for the `Navi5 (PS5)` player in Navidrome, a FLAC
+  still plays as the original and can be seeked.
+
 ## 10. TV safe area and long strings
 
 - [ ] R On the TV (not Remote Play): login panel, QR, list, status line, queue
