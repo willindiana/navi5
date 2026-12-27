@@ -13,7 +13,7 @@ Implemented:
   succeeds, Navi5 asks `getOpenSubsonicExtensions`. If the server is Navidrome
   and advertises `apiKeyAuthentication` version 1, it signs in once to the
   native API (`POST /auth/login`), creates a player named `Navi5 (PS5)` with a
-  freshly generated key (`POST /api/player`), proves the key with a Subsonic
+  freshly generated key and scrobbling allowed (`POST /api/player`), proves the key with a Subsonic
   ping, switches the session to the key and saves only the key. The password is
   dropped from memory and never written.
 - **Existing saved password.** The same check runs on every saved-password

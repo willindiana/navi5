@@ -75,7 +75,8 @@ int main()
         assert(s.sent[0].body == creds);
         assert(s.sent[1].method == "POST" && s.sent[1].url == "https://music.example.test/nd/api/player");
         assert(s.sent[1].headers == std::vector<std::string>{"X-ND-Authorization: Bearer aaa.bbb-ccc_ddd"});
-        const std::string player = std::string("{\"name\":\"Navi5 (PS5)\",\"apiKey\":\"") + key + "\"}";
+        const std::string player = std::string("{\"name\":\"Navi5 (PS5)\",\"apiKey\":\"") + key +
+            "\",\"scrobbleEnabled\":true}"; // A JSON boolean: Navidrome forwards plays only when set.
         assert(s.sent[1].body == player);
         assert(s.sent[1].body.find("p\\\"w") == std::string::npos); // Password goes to login only.
         const std::string &ping = s.gets[0];

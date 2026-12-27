@@ -49,11 +49,13 @@ std::string member(const std::string &body, const char *key, const char *allowed
     return out;
 }
 
-std::string object(const char *k1, const std::string &v1, const char *k2, const std::string &v2)
+std::string object(const char *k1, const std::string &v1, const char *k2, const std::string &v2,
+                   const char *enabled = nullptr)
 {
     std::string out;
     cJSON *j = cJSON_CreateObject();
-    if (j && cJSON_AddStringToObject(j, k1, v1.c_str()) && cJSON_AddStringToObject(j, k2, v2.c_str())) {
+    if (j && cJSON_AddStringToObject(j, k1, v1.c_str()) && cJSON_AddStringToObject(j, k2, v2.c_str()) &&
+        (!enabled || cJSON_AddTrueToObject(j, enabled))) {
         if (char *text = cJSON_PrintUnformatted(j)) {
             out = text;
             for (volatile char *p = text; *p; ++p) *p = 0;
@@ -113,7 +115,9 @@ IssueResult issue_api_key(const std::string &server, const std::string &username
     const std::vector<std::string> auth = {"X-ND-Authorization: Bearer " + token};
     wipe(token);
 
-    body = object("name", kApiKeyPlayerName, "apiKey", key);
+    // Navidrome takes a missing scrobbleEnabled as false: plays would stay out of
+    // the ListenBrainz or Last.fm account linked there.
+    body = object("name", kApiKeyPlayerName, "apiKey", key, "scrobbleEnabled");
     r = send("POST", root + "/api/player", auth, body);
     wipe(body);
     const std::string player = usable(r) ? member(r.body, "id", "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_", kMaxId) : "";
