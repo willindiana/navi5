@@ -202,7 +202,12 @@ public:
      * getLyrics(artist, title) when the server has no synced entry. */
     bool get_lyrics(const std::string &song_id, const std::string &artist, const std::string &title,
                     Lyrics *out, std::string *error) const;
-    bool scrobble(const std::string &song_id, bool submission, std::string *error) const;
+    /* submission=true records a play, false announces "now playing". Servers add
+     * a play per submission, so pass a transport that sends once in `once`: the
+     * client's own may repeat a request after a timeout. time_ms is when the
+     * play began (Unix time); 0 leaves it out and the server uses its clock. */
+    bool scrobble(const std::string &song_id, bool submission, std::string *error,
+                  LoginFailure *failure = nullptr, long long time_ms = 0, const HttpGet &once = {}) const;
     bool star(const std::string &id, std::string *error, StarType type = StarType::song) const;
     bool unstar(const std::string &id, std::string *error, StarType type = StarType::song) const;
     bool get_starred2(Starred *out, std::string *error) const;

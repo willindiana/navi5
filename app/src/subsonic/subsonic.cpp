@@ -765,20 +765,22 @@ bool Client::get_lyrics(const std::string &song_id, const std::string &artist,
 
 namespace {
 
-bool ack(const HttpGet &http, const std::string &url, std::string *error)
+bool ack(const HttpGet &http, const std::string &url, std::string *error, LoginFailure *failure = nullptr)
 {
     Doc doc;
     const cJSON *in = nullptr;
-    return fetch(http, url, &doc, &in, error);
+    return fetch(http, url, &doc, &in, error, failure);
 }
 
 } // namespace
 
-bool Client::scrobble(const std::string &song_id, bool submission, std::string *error) const
+bool Client::scrobble(const std::string &song_id, bool submission, std::string *error,
+                      LoginFailure *failure, long long time_ms, const HttpGet &once) const
 {
-    return ack(http_, build_url("scrobble", "id=" + url_escape(song_id) + "&submission=" +
-                                                (submission ? "true" : "false")),
-               error);
+    return ack(once ? once : http_, build_url("scrobble", "id=" + url_escape(song_id) +
+                                                (time_ms > 0 ? "&time=" + std::to_string(time_ms) : "") +
+                                                "&submission=" + (submission ? "true" : "false")),
+               error, failure);
 }
 
 bool Client::star(const std::string &id, std::string *error, StarType type) const

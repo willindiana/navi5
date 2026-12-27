@@ -521,6 +521,17 @@ int main()
         CHECK(requested.find("&artistId=artist1") != std::string::npos);
         CHECK(routes.scrobble("s1", false, &err));
         CHECK(requested.find("submission=false") != std::string::npos);
+        CHECK(requested.find("time=") == std::string::npos);
+        /* a one-shot transport replaces the client's own, and failures are told apart */
+        requested.clear();
+        std::string sent;
+        subsonic::LoginFailure why = subsonic::LoginFailure::None;
+        CHECK(!routes.scrobble("a&1", true, &err, &why, 1700000000123LL, [&sent](const std::string &url) {
+            sent = url;
+            return subsonic::HttpResponse{0, "", "x", subsonic::LoginFailure::Timeout};
+        }));
+        CHECK(requested.empty() && why == subsonic::LoginFailure::Timeout);
+        CHECK(sent.find("&id=a%261&time=1700000000123&submission=true") != std::string::npos);
     }
     // Adversarial numeric input must never cause undefined float-to-int casts.
     {
