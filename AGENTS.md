@@ -50,8 +50,10 @@ test and approval.
   `llvm-readelf -d app/build/llvm-pie.elf`: expect `libkernel.sprx`, never
   `libkernel_web` or system-process kernel imports.
 - Before every commit run the offline suites: `bash scripts/ci-host-tests.sh`
-  (needs no server or console). Run `python3 -B scripts/test-*.py` for packaging
-  or CI changes. Clean stale `.d` files after deleting headers.
+  (needs no server or console). For packaging or CI changes also run every
+  packaging test, one process each:
+  `for t in scripts/test-*.py; do python3 -B "$t" || echo "FAIL $t"; done`.
+  Clean stale `.d` files after deleting headers.
 
 ## Testing on the PS5 while you work
 
