@@ -86,13 +86,15 @@ Lookup artist_background(const std::string &music_brainz_id, const std::string &
         headers.emplace_back("client-key: " + personal_key);
     const subsonic::HttpResponse response = send("GET", "https://webservice.fanart.tv/v3.2/music/" + music_brainz_id,
                                                  headers, "");
-    // 404: fanart.tv has nothing for this artist, a final answer. Anything else
-    // that is not a clean 2xx (no response, 401/403 key trouble, 429, 5xx) is
-    // retried later; the caller keeps showing the existing artwork meanwhile.
-    if (response.failure == subsonic::LoginFailure::None && response.error.empty() && response.status == 404)
+    // 404: fanart.tv has nothing for this artist, a final answer; its error text is
+    // the sender's, as for every status from 400 up. Anything else that is not a
+    // clean 2xx (no response, 401/403 key trouble, 429, 5xx) is retried later; the
+    // caller keeps showing the existing artwork meanwhile.
+    if (response.failure == subsonic::LoginFailure::None && response.status == 404)
         return {};
     if (!response.ok() || response.failure != subsonic::LoginFailure::None || !response.error.empty())
-        return {Outcome::Retry, {}, response.status == 401 || response.status == 403 || response.status == 429};
+        // The sender reports a rate limit (429) as 499, like the 4xx it does not tell apart.
+        return {Outcome::Retry, {}, response.status == 401 || response.status == 403 || response.status == 499};
     std::unique_ptr<cJSON, decltype(&cJSON_Delete)> root(cJSON_ParseWithLength(response.body.data(), response.body.size()), &cJSON_Delete);
     // Not an answer from fanart.tv (cut short, or something else replied): never kept as "no image".
     if (!cJSON_IsObject(root.get())) return {Outcome::Retry, {}, false};

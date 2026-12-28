@@ -193,21 +193,7 @@ HttpResponse http_request(const std::string &method, const std::string &url,
 #ifdef NAVI5_DEV_TOOLS
     trace_live(5, 3, 0, 0, 0, 0);
 #endif
-    if (res.status >= 200 && res.status < 300) {
-        res.status = 200;
-    } else {
-        if (res.status >= 300 && res.status < 400) {
-            res.failure = TransportFailure::Redirect;
-            res.error = "HTTP redirect refused";
-        } else if (res.status >= 400) {
-            if (res.status >= 500) res.status = 500;
-            else if (res.status != 400 && res.status != 401 && res.status != 403 && res.status != 404)
-                res.status = 499;
-            res.error = "HTTP error " + std::to_string(res.status);
-        }
-        res.body.clear();
-        res.cookies.clear();
-    }
+    narrow_status(res);
     return res;
 }
 } // namespace jf

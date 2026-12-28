@@ -4,6 +4,7 @@
 #include "app/smoke_session.h"
 #include "app/fanart.h"
 #include "app/fanart_store.h"
+#include "subsonic/http_jf.h"
 #include <ctime>
 #include <cassert>
 #include <algorithm>
@@ -24,7 +25,24 @@ int sceAudioOutClose(int) { assert(false); return -1; }
 using namespace app::smoke;
 using namespace ui::music;
 namespace fanart = app::fanart;
+// Stands in for the network: what the server sent, reported by the rules of the real transport.
+static thread_local jf::HttpResponse on_wire;
+jf::HttpResponse jf::http_request(const std::string &, const std::string &, const std::vector<std::string> &, const std::string &, int)
+{
+    HttpResponse response = on_wire;
+    narrow_status(response);
+    return response;
+}
 namespace {
+// The app's own sender's answer when the server replies with `status`; 0: a timeout.
+subsonic::HttpResponse wire_response(int status, const std::string &body = "{}")
+{
+    on_wire = {};
+    on_wire.status = status;
+    if (status) on_wire.body = body;
+    else { on_wire.error = "HTTP transport failed"; on_wire.failure = jf::TransportFailure::Timeout; }
+    return subsonic::http_send_jf_within(fanart::request_timeout_s, "GET", "https://example.invalid", {}, "");
+}
 // Gate: blocks a named point until released; observes entry from test thread.
 struct Gate {
     std::mutex m; std::condition_variable cv; bool armed = false, entered = false, open = false;
@@ -367,7 +385,7 @@ void fanart_metadata()
     assert(calls == 1);
     assert(fanart::artist_background(mbid, "fixture-key", "", {}).outcome == fanart::Outcome::None);
     auto response = [&](int status, const std::string &body) {
-        return subsonic::HttpResponse{status, body, {}};
+        return wire_response(status, body);
     };
     // 404 and answers without a usable 16:9 image are final; everything else is retried later.
     auto status = [&](int code) {
@@ -380,7 +398,7 @@ void fanart_metadata()
     for (int code : {0, 401, 403, 429, 500, 503})
         assert(fanart::artist_background(mbid, "fixture-key", "", status(code)).outcome == fanart::Outcome::Retry);
     auto transport = [&](const std::string &, const std::string &, const std::vector<std::string> &, const std::string &) {
-        return subsonic::HttpResponse{0, "", "HTTP transport failed", subsonic::LoginFailure::Timeout};
+        return subsonic::HttpResponse{404, "", "HTTP transport failed", subsonic::LoginFailure::Timeout};
     };
     assert(fanart::artist_background(mbid, "fixture-key", "", transport).outcome == fanart::Outcome::Retry);
     assert(fanart::available());
@@ -474,8 +492,7 @@ void fanart_failover_worker()
         ++fanart_requests; gate.pass();
         if (code == 200)
             return subsonic::HttpResponse{200, R"json({"artistbackground":[{"url":"https://assets.fanart.tv/wide.jpg","width":1920,"height":1080,"likes":1}]})json", {}};
-        if (code == 0) return subsonic::HttpResponse{0, "", "HTTP transport failed", subsonic::LoginFailure::Timeout};
-        return subsonic::HttpResponse{code, "{}", {}};
+        return wire_response(code);
     };
     const auto backoff = std::chrono::milliseconds(200);   // doubles per failure; after 401 or 429 at least 12 times this
     assert(start_worker(box, http, player, {}, fanart_send, backoff));
@@ -561,9 +578,8 @@ struct ArtServer {
         bool none;
         { std::lock_guard<std::mutex> l(m); calls.push_back("fanart:" + artist); fanart_times.push_back(clock::now()); none = no_image.count(artist); }
         fanart_gate.pass();
-        if (fanart_code == 0) return {0, "", "HTTP transport failed", subsonic::LoginFailure::Timeout};
-        if (fanart_code != 200) return {fanart_code, "{}", {}};
-        if (none) return {404, "{}", {}};
+        if (fanart_code != 200) return wire_response(fanart_code);
+        if (none) return wire_response(404);
         return {200, R"({"artistbackground":[{"url":")" + fixture_image(artist) + R"(","width":1920,"height":1080,"likes":1}]})", {}};
     }
 };
@@ -843,7 +859,7 @@ void art_retry_worker()
     const std::string mbid = fixture_mbid("a");
     for (int code : {0, 401, 403, 404, 429, 500, 503}) {
         const auto lookup = fanart::artist_background(mbid, "fixture-key", "", [code](const std::string &, const std::string &, const std::vector<std::string> &, const std::string &) {
-            return subsonic::HttpResponse{code, "{}", {}}; });
+            return wire_response(code); });
         assert(lookup.refused == (code == 401 || code == 403 || code == 429));
     }
     assert(fanart::retry_first * fanart::retry_refused_factor == std::chrono::seconds(60));
@@ -860,6 +876,15 @@ void art_retry_worker()
         for (int i = 0; i < 3; ++i) assert(gap(*s.server, size_t(i)) >= retry * (1 << i));
         assert(gap(*s.server, 0) < retry * fanart::retry_refused_factor);
         s.server->fanart_code = 200; assert(s.shows("a"));
+        s.stop();
+    }
+    {
+        // No image for the playing artist holds nobody up: the next one is asked at once, and neither again.
+        ArtSession s; s.server->no_image = {"a"}; s.start({}, retry); s.login();
+        s.play("al-ab");
+        assert(eventually([&] { return s.server->count("fanart:b") == 1; }));
+        std::this_thread::sleep_for(retry * 3);
+        assert(s.server->count("fanart:a") == 1 && s.server->count("fanart:b") == 1);
         s.stop();
     }
     for (int code : {401, 403, 429}) {
